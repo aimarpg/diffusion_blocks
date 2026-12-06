@@ -78,9 +78,12 @@ def load_text(cfg: dict, validation_split: str = 'validation') -> tuple[DataLoad
         raise ValueError('source debe ser fixture o cache')
     loaders = []
     for split in ('train', validation_split):
-        if not 0 < data[f'{split}_stories'] <= len(groups[split]):
+        limit = data[f'{split}_stories']
+        if split == 'train' and limit is None:
+            limit = len(groups[split])
+        if not 0 < limit <= len(groups[split]):
             raise ValueError(f'Número de historias inválido para {split}')
-        stories = groups[split][:data[f'{split}_stories']]
+        stories = groups[split][:limit]
         tensor, valid = windows(stories, data['sequence_length'], data['pad_id'])
         if tensor.max() >= cfg['modelo']['vocab_size']:
             raise ValueError('ID fuera del vocabulario')

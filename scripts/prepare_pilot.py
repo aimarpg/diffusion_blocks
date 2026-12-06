@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepara subset de TinyStories y tokenizer local, con revisiones y hashes verificables."""
+"""Prepara TinyStories y tokenizer local, con revisiones y hashes verificables."""
 from __future__ import annotations
 
 import argparse
@@ -18,7 +18,9 @@ def prepare(cfg: dict) -> None:
     root = Path(cfg['output'])
     if root.is_absolute() or '..' in root.parts:
         raise ValueError('Usar una salida relativa dentro del proyecto')
-    if cfg.get('test_stories', 0) < 0 or min(cfg['train_stories'], cfg['validation_stories']) < 1:
+    train_stories = cfg['train_stories']
+    if (cfg.get('test_stories', 0) < 0 or cfg['validation_stories'] < 1
+            or (train_stories is not None and train_stories < 1)):
         raise ValueError('Número de historias inválido')
     if (root / 'manifest.json').exists():
         raise FileExistsError('Ya existe un cache. Reutilizarlo o escoger otra salida en configs/.')
@@ -32,7 +34,7 @@ def prepare(cfg: dict) -> None:
     counts = {}
     seen = set()
     for split in ('train', 'validation'):
-        target = cfg[f'{split}_stories'] + (cfg.get('test_stories', 0) if split == 'validation' else 0)
+        target = train_stories if split == 'train' else cfg['validation_stories'] + cfg.get('test_stories', 0)
         stream = load_dataset(cfg['dataset_id'], revision=dataset_sha, split=split, streaming=True)
         stories = []
         for row in stream:
@@ -46,9 +48,9 @@ def prepare(cfg: dict) -> None:
                 stories.append(ids)
             if len(stories) == target:
                 break
-        if len(stories) != target:
+        if not stories or (target is not None and len(stories) != target):
             raise ValueError(f'No hay suficientes historias en {split}')
-        partitions = {split: stories[:cfg[f'{split}_stories']]}
+        partitions = {split: stories if target is None else stories[:cfg[f'{split}_stories']]}
         if split == 'validation' and cfg.get('test_stories', 0):
             partitions['test'] = stories[cfg['validation_stories']:]
         for name, partition in partitions.items():
@@ -57,6 +59,8 @@ def prepare(cfg: dict) -> None:
             hashes[name] = hashlib.sha256(payload).hexdigest()
             counts[name] = len(partition)
     manifest = {'dataset_id': cfg['dataset_id'], 'dataset_revision': dataset_sha, 'tokenizer_id': cfg['tokenizer_id'], 'tokenizer_revision': tokenizer_sha, 'vocab_size': len(tokenizer), 'eos_id': tokenizer.eos_token_id, 'hashes': hashes, 'tokenizer_hashes': {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in (root / 'tokenizer').iterdir() if path.is_file()}, 'counts': counts, 'selection': 'primeras historias únicas por split oficial, sin shuffle; test es la continuación reservada de validation' if cfg.get('test_stories') else 'primeras historias únicas por split oficial, sin shuffle'}
+    if train_stories is None:
+        manifest['selection'] += '; split oficial de train agotado'
     (root / 'manifest.json').write_text(json.dumps(manifest, indent=2))
     print(f'Preparado: {root}. Conservar manifest.json para reproducir las revisiones exactas.')
 

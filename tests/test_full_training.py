@@ -61,12 +61,15 @@ def test_resume_matches_uninterrupted(method: str, precision: str, tmp_path: Pat
         run_full(altered, resume=Path('resumed/last.pt'))
 
 
-def test_reserved_cache_and_evaluation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(('story_limit', 'expected_train'), [(7, 7), (None, 8)])
+def test_reserved_cache_and_evaluation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                       story_limit: int | None, expected_train: int) -> None:
     """La preparación reserva test de validation y el evaluador exporta resultados ciegos."""
     from scripts.prepare_pilot import prepare
     from scripts.evaluate_full import run_evaluation
     fixture_cfg = yaml.safe_load(Path('configs/full_smoke.yaml').read_text())
     rows = [json.loads(line) for line in Path(fixture_cfg['datos']['path']).read_text().splitlines()]
+    rows.append(next(row for row in rows if row['split'] == 'train'))
     tokenizer = ByteTokenizer()
     tokenizer.eos_token_id = fixture_cfg['datos']['eos_id']
     # Adaptador offline para probar el contrato de cache sin descargas.
@@ -90,14 +93,20 @@ def test_reserved_cache_and_evaluation(tmp_path: Path, monkeypatch: pytest.Monke
     monkeypatch.setitem(sys.modules, 'huggingface_hub', SimpleNamespace(HfApi=lambda: SimpleNamespace(dataset_info=lambda *a, **kw: SimpleNamespace(sha='dataset-sha'), model_info=lambda *a, **kw: SimpleNamespace(sha='tokenizer-sha'))))
     monkeypatch.chdir(tmp_path)
     prepare({'output':'cache', 'dataset_id':'fixture', 'dataset_revision':'main', 'tokenizer_id':'fixture',
-             'tokenizer_revision':'main', 'train_stories':8, 'validation_stories':1, 'test_stories':1})
+             'tokenizer_revision':'main', 'train_stories':story_limit, 'validation_stories':1, 'test_stories':1})
     manifest = json.loads(Path('cache/manifest.json').read_text())
-    assert manifest['counts'] == {'train':8,'validation':1,'test':1}
+    assert manifest['counts'] == {'train':expected_train,'validation':1,'test':1}
     validation = json.loads(Path('cache/validation.json').read_text())
     test = json.loads(Path('cache/test.json').read_text())
     assert validation != test
     cfg = fixture_cfg
     cfg['datos'].update(source='cache',path='cache',tokenizer_id='fixture',validation_stories=1,test_stories=1)
+    cfg['datos']['train_stories'] = story_limit
+    train, _, _, _ = load_text(cfg)
+    cfg['datos']['train_stories'] = expected_train
+    capped_train, _, _, _ = load_text(cfg)
+    assert torch.equal(train.dataset.tensors[0], capped_train.dataset.tensors[0])
+    cfg['datos']['train_stories'] = story_limit
     monkeypatch.setattr('src.training.full.abrir_run', lambda cfg: None)
     cfg['salida']['directory']='trained'
     run_full(cfg, stop_after=1)

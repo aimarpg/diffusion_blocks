@@ -1,0 +1,8 @@
+dataset_id: roneneldan/TinyStories
+dataset_revision: f54c09fd23315a6f9c86f9dc80f725de7d8f9c64
+tokenizer_id: HuggingFaceTB/SmolLM2-135M
+tokenizer_revision: 93efa2f097d58c2a74874c7e644dbc9b0cee75a2
+output: data/tinystories_all_tokens
+train_stories: null
+validation_stories: 2000
+test_stories: 2000
