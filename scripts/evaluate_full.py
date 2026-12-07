@@ -10,14 +10,15 @@ import json
 from pathlib import Path
 import sys
 import time
-from contextlib import nullcontext
+from contextlib import closing, nullcontext
+from itertools import islice
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import torch
 import yaml
 
-from src.data.text import load_text
+from src.data.text import load_text, story_lines
 from src.models.factory import construir_modelo
 from src.training.full import relative_path
 from src.training.probes import evaluate
@@ -36,13 +37,25 @@ def validate_external_test_cache(training: dict, evaluation: dict, root: Path) -
                 'vocab_size', 'eos_id', 'tokenizer_hashes')
     if any(training[key] != evaluation[key] for key in identity):
         raise ValueError('El cache externo tiene dataset o tokenizer incompatible')
-    stories = json.loads((root / 'train.json').read_text())[:training['counts']['train']]
-    digest = hashlib.sha256(json.dumps(stories).encode()).hexdigest()
-    if digest != training['hashes']['train']:
+    train_path = root / 'train.json'
+    if evaluation.get('story_layout') == 'one_per_line':
+        stories = story_lines(train_path)
+    else:
+        stories = (story for story in json.loads(train_path.read_text()))
+    test = {tuple(story) for story in json.loads((root / 'test.json').read_text())}
+    linewise = training.get('story_layout') == 'one_per_line'
+    digest = hashlib.sha256(b'[\n' if linewise else b'[')
+    overlap = False
+    with closing(stories):
+        for index, story in enumerate(islice(stories, training['counts']['train'])):
+            if index:
+                digest.update(b',\n' if linewise else b', ')
+            digest.update(json.dumps(story).encode('ascii'))
+            overlap = overlap or tuple(story) in test
+    digest.update(b'\n]\n' if linewise else b']')
+    if digest.hexdigest() != training['hashes']['train']:
         raise ValueError('No se puede verificar el subset de entrenamiento original')
-    train_ids = {tuple(story) for story in stories}
-    test = json.loads((root / 'test.json').read_text())
-    if any(tuple(story) in train_ids for story in test):
+    if overlap:
         raise ValueError('El test externo contiene historias de entrenamiento')
 
 

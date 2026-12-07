@@ -12,7 +12,7 @@ import pytest
 import torch
 import yaml
 
-from src.data.text import ByteTokenizer, load_text
+from src.data.text import ByteTokenizer, load_text, windows
 from src.training.full import run_full
 
 
@@ -102,10 +102,23 @@ def test_reserved_cache_and_evaluation(tmp_path: Path, monkeypatch: pytest.Monke
     cfg = fixture_cfg
     cfg['datos'].update(source='cache',path='cache',tokenizer_id='fixture',validation_stories=1,test_stories=1)
     cfg['datos']['train_stories'] = story_limit
-    train, _, _, _ = load_text(cfg)
+    stories = json.loads(Path('cache/train.json').read_text())
+    expected = windows(stories, cfg['datos']['sequence_length'], cfg['datos']['pad_id'])
+    read_bytes = Path.read_bytes
+
+    def reject_bulk_train_read(path: Path) -> bytes:
+        if path.name == 'train.json':
+            pytest.fail('La caché nueva debe cargar train por partes')
+        return read_bytes(path)
+
+    with monkeypatch.context() as context:
+        context.setattr(Path, 'read_bytes', reject_bulk_train_read)
+        streamed, _, _, _ = load_text(cfg)
+    for actual, expected_tensor in zip(streamed.dataset.tensors, expected, strict=True):
+        assert torch.equal(actual, expected_tensor)
     cfg['datos']['train_stories'] = expected_train
     capped_train, _, _, _ = load_text(cfg)
-    assert torch.equal(train.dataset.tensors[0], capped_train.dataset.tensors[0])
+    assert torch.equal(streamed.dataset.tensors[0], capped_train.dataset.tensors[0])
     cfg['datos']['train_stories'] = story_limit
     monkeypatch.setattr('src.training.full.abrir_run', lambda cfg: None)
     cfg['salida']['directory']='trained'
@@ -127,6 +140,17 @@ def test_reserved_cache_and_evaluation(tmp_path: Path, monkeypatch: pytest.Monke
     Path('cache/test.json').write_text('[]')
     with pytest.raises(ValueError, match='Hash incorrecto'):
         load_text(cfg, validation_split='test')
+
+
+def test_missing_cache_leaves_output_available(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Un arranque sin manifiesto puede repetirse una vez preparada la caché."""
+    cfg = yaml.safe_load(Path('configs/full_smoke.yaml').read_text())
+    cfg['datos'].update(source='cache', path='missing_cache')
+    cfg['salida']['directory'] = 'fresh_run'
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(FileNotFoundError, match='manifest.json'):
+        run_full(cfg)
+    assert not Path('fresh_run').exists()
 
 
 @pytest.mark.parametrize('method', ['baseline', 'diffusion'])
@@ -237,19 +261,24 @@ def test_intermediate_checkpoints_survive_resume(tmp_path: Path, monkeypatch: py
 
 
 @pytest.mark.parametrize('change', ['none', 'tokenizer', 'train', 'overlap'])
-def test_external_test_cache_validation(tmp_path: Path, change: str) -> None:
+@pytest.mark.parametrize('linewise_training', [False, True])
+def test_external_test_cache_validation(tmp_path: Path, change: str, linewise_training: bool) -> None:
     """El test externo exige tokenizer idéntico, train verificable y ausencia de solapamiento."""
     import hashlib
     from scripts.evaluate_full import validate_external_test_cache
 
     stories = [[2, 3, 1], [4, 5, 1]]
-    (tmp_path / 'train.json').write_text(json.dumps(stories))
+    (tmp_path / 'train.json').write_bytes(b'[\n[2, 3, 1],\n[4, 5, 1]\n]\n')
     (tmp_path / 'test.json').write_text(json.dumps([stories[0]] if change == 'overlap' else [[6, 7, 1]]))
     metadata = dict(dataset_id='fixture', dataset_revision='dataset-sha', tokenizer_id='fixture',
                     tokenizer_revision='tokenizer-sha', vocab_size=258, eos_id=1,
                     tokenizer_hashes={'tokenizer.json': 'hash'}, counts={'train': 1},
                     hashes={'train': hashlib.sha256(json.dumps(stories[:1]).encode()).hexdigest()})
+    if linewise_training:
+        metadata['story_layout'] = 'one_per_line'
+        metadata['hashes']['train'] = hashlib.sha256(b'[\n[2, 3, 1]\n]\n').hexdigest()
     evaluation = copy.deepcopy(metadata)
+    evaluation['story_layout'] = 'one_per_line'
     if change == 'tokenizer':
         evaluation['tokenizer_revision'] = 'other'
     if change == 'train':

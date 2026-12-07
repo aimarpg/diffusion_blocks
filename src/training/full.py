@@ -129,8 +129,6 @@ def run_full(cfg: dict, resume: Path | None = None, stop_after: int | None = Non
         raise ValueError('Configuración incompatible con reanudación (incluido max_steps)')
     if saved and saved.get('format') != 'full-v1':
         raise ValueError('Checkpoint sin soporte de reanudación exacta')
-    output.mkdir(parents=True, exist_ok=True)
-    (output / 'config.json').write_text(json.dumps(cfg, indent=2))
     fijar_seed(cfg['experimento']['seed'])
     torch.set_num_threads(tcfg['cpu_threads'])
     train, validation, _, metadata = load_text(cfg)
@@ -142,6 +140,9 @@ def run_full(cfg: dict, resume: Path | None = None, stop_after: int | None = Non
         math.ceil(target_steps * index / (intermediate_count + 1))
         for index in range(1, intermediate_count + 1)
     }
+    output.mkdir(parents=True, exist_ok=True)
+    with (output / 'config.json').open('w' if saved else 'x', encoding='utf-8') as stream:
+        json.dump(cfg, stream, indent=2)
     print(f'Training windows={len(train.dataset)}; target updates={target_steps}; epochs={epochs}', flush=True)
     model = construir_modelo(cfg).to(device)
     groups = [list(block.parameters()) for block in model.blocks] if model.diffusion else [[p for p in model.parameters() if p.requires_grad]]
