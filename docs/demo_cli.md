@@ -22,6 +22,21 @@ from the published `models-v1` release:
 python scripts/download_models.py --models e-adjusted
 ```
 
+On macOS, if the download fails with `SSL: CERTIFICATE_VERIFY_FAILED` or
+`unable to get local issuer certificate`, Python may be missing its trusted
+root certificates. Retry using the certificates provided by `certifi` in the
+active environment:
+
+```bash
+SSL_CERT_FILE="$(python -m certifi)" python scripts/download_models.py --models e-adjusted
+```
+
+If `certifi` is missing, install it with `python -m pip install certifi` first.
+This command keeps HTTPS certificate verification enabled and applies the
+certificate setting only to this download. For a lasting repair with the
+python.org macOS installer, open Applications → Python 3.x (your installed
+version) → **Install Certificates.command**, then retry the original command.
+
 Omit `--models` to download all six, or list several aliases to choose a subset.
 Files already present with matching checksums are skipped. See
 [model_release.md](model_release.md) for release availability and publishing.

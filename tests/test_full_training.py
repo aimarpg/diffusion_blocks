@@ -200,6 +200,42 @@ def test_dataset_epoch_covers_every_window_once(method: str, tmp_path: Path, mon
         assert torch.equal(value, actual['model'][name])
 
 
+def test_intermediate_checkpoints_survive_resume(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Guarda dos estados para evaluación a lo largo de la época, también al reanudar."""
+    from src.models.factory import construir_modelo
+
+    cfg = yaml.safe_load(Path('configs/full_epoch_smoke.yaml').read_text())
+    shutil.copy(Path(cfg['datos']['path']), tmp_path / 'stories.jsonl')
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr('src.training.full.abrir_run', lambda cfg: None)
+    cfg['datos']['path'] = 'stories.jsonl'
+    cfg['modelo']['method'] = 'baseline'
+    cfg['entrenamiento']['intermediate_checkpoints'] = 2
+    output = Path(cfg['salida']['directory'])
+    first = output / 'checkpoint_step_000003.pt'
+    second = output / 'checkpoint_step_000005.pt'
+
+    run_full(cfg, stop_after=3)
+    assert sorted(output.glob('checkpoint_step_*.pt')) == [first]
+    first_payload = first.read_bytes()
+    interrupted = torch.load(output / 'last.pt', weights_only=True)
+
+    report = run_full(cfg, resume=output / 'last.pt')
+    assert report['step'] == 7
+    assert sorted(output.glob('checkpoint_step_*.pt')) == [first, second]
+    assert first.read_bytes() == first_payload
+    for path, step in ((first, 3), (second, 5)):
+        saved = torch.load(path, weights_only=True)
+        assert saved['step'] == step
+        assert saved['metadata'] == interrupted['metadata']
+        assert 'optimizers' not in saved
+        construir_modelo(saved['config']).load_state_dict(saved['model'])
+        if path == first:
+            for name, value in interrupted['model'].items():
+                assert torch.equal(saved['model'][name], value)
+    assert (output / 'best.pt').is_file()
+
+
 @pytest.mark.parametrize('change', ['none', 'tokenizer', 'train', 'overlap'])
 def test_external_test_cache_validation(tmp_path: Path, change: str) -> None:
     """El test externo exige tokenizer idéntico, train verificable y ausencia de solapamiento."""

@@ -75,18 +75,19 @@ def learning_rate(cfg: dict, update: int, total: int) -> float:
 
 
 def save_checkpoint(path: Path, state: dict) -> None:
-    """Sustituye un checkpoint completo mediante rename atómico."""
+    """Escribe un checkpoint mediante reemplazo atómico."""
     temporary = path.with_suffix('.tmp')
     torch.save(state, temporary)
     temporary.replace(path)
 
 
 def resume_signature(cfg: dict) -> dict:
-    """Permite ampliar tiempo disponible, conservando horizonte LR y experimento."""
+    """Conserva el horizonte LR y excluye opciones de presupuesto y registro."""
     result = copy.deepcopy(cfg)
     result.pop('wandb', None)
     result.pop('presupuesto', None)
     result['entrenamiento'].pop('max_train_seconds', None)
+    result['entrenamiento'].pop('intermediate_checkpoints', None)
     return result
 
 
@@ -99,6 +100,9 @@ def run_full(cfg: dict, resume: Path | None = None, stop_after: int | None = Non
     if resume is None and output.exists() and any(output.iterdir()):
         raise FileExistsError(f'{output} contiene artefactos; usar --resume o una salida nueva')
     tcfg = cfg['entrenamiento']
+    intermediate_count = tcfg.get('intermediate_checkpoints', 0)
+    if type(intermediate_count) is not int or intermediate_count < 0:
+        raise ValueError('intermediate_checkpoints debe ser un entero no negativo')
     if tcfg['initial_loss_scale'] <= 0:
         raise ValueError('initial_loss_scale debe ser positivo')
     if min(tcfg['max_steps'], tcfg['gradient_accumulation_steps'], tcfg['checkpoint_every'],
@@ -132,6 +136,12 @@ def run_full(cfg: dict, resume: Path | None = None, stop_after: int | None = Non
     train, validation, _, metadata = load_text(cfg)
     steps_per_epoch = math.ceil(math.ceil(len(train.dataset) / cfg['datos']['batch_size']) / tcfg['gradient_accumulation_steps'])
     target_steps = steps_per_epoch * epochs if epochs is not None else tcfg['max_steps']
+    if intermediate_count >= target_steps:
+        raise ValueError('intermediate_checkpoints debe ser menor que el número de pasos')
+    intermediate_steps = {
+        math.ceil(target_steps * index / (intermediate_count + 1))
+        for index in range(1, intermediate_count + 1)
+    }
     print(f'Training windows={len(train.dataset)}; target updates={target_steps}; epochs={epochs}', flush=True)
     model = construir_modelo(cfg).to(device)
     groups = [list(block.parameters()) for block in model.blocks] if model.diffusion else [[p for p in model.parameters() if p.requires_grad]]
@@ -277,6 +287,11 @@ def run_full(cfg: dict, resume: Path | None = None, stop_after: int | None = Non
                     print(f'step={step} block={block} loss={aggregate:.4f} lr={lr:.3g}', flush=True)
                 if cfg['evaluacion']['eval_every'] and step % cfg['evaluacion']['eval_every'] == 0:
                     validate()
+                if step in intermediate_steps:
+                    save_checkpoint(output / f'checkpoint_step_{step:06d}.pt', {
+                        'format': 'model-v1', 'config': cfg, 'model': model.state_dict(),
+                        'metadata': metadata, 'step': step,
+                    })
                 if step % tcfg['checkpoint_every'] == 0:
                     save_checkpoint(output / 'last.pt', checkpoint())
         # Guardar antes y después: evaluación restaura RNG y un fallo no pierde el entrenamiento.

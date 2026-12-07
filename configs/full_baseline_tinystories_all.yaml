@@ -54,6 +54,7 @@ entrenamiento:
   log_every: 30
   gradient_accumulation_steps: 1
   checkpoint_every: 300
+  intermediate_checkpoints: 2
   lr_warmup_updates: 100
   min_lr_ratio: 0.1
   profile_warmup_steps: 12
