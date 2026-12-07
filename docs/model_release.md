@@ -18,14 +18,14 @@ Omit `--models` to download all six models (about 5.95 GiB plus the tokenizer).
 Multiple names are accepted, for example `--models d-adjusted e-adjusted`.
 The tokenizer is included automatically. The script uses the standard library,
 streams files to disk and verifies their exact size and SHA-256 before installing
-them at the paths in `configs/demo.yaml`. Matching local files are verified and
+them at the paths in `configs/app/demo.yaml`. Matching local files are verified and
 skipped. Files with different bytes require explicit `--force`; failed downloads
 leave the old file intact. Interrupted downloads restart on the next invocation.
 Allow space for the selected models and one temporary download. The release must
 be published and accessible without authentication for this downloader to work.
 
 Model names, destinations, sizes and hashes are recorded in
-`configs/model_assets.json`. A fresh clone does not contain the checkpoint files.
+`configs/app/model_assets.json`. A fresh clone does not contain the checkpoint files.
 The CLI itself remains offline after this one-time download.
 
 ## Maintainer: prepare and publish
@@ -36,8 +36,8 @@ With the six trained checkpoints and tokenizer already present:
 python scripts/prepare_model_release.py
 ```
 
-Settings live in `configs/model_release.yaml`. Preparation creates named assets
-in `runs/model_release/` and writes `configs/model_assets.json`. It uses hard links
+Settings live in `configs/app/model_release.yaml`. Preparation creates named assets
+in `runs/model_release/` and writes `configs/app/model_assets.json`. It uses hard links
 when supported, otherwise copies files. Do not edit the prepared `.pt` assets:
 hard-linked files share storage with the originals. No weights, optimizer state,
 configuration or precision are changed. Freeze these source checkpoints while
@@ -66,7 +66,7 @@ gh release create models-v1 runs/model_release/* \
 ```
 
 Do not replace published assets under the same tag. For another version, change
-the tag in `configs/model_release.yaml`, use a fresh output directory, regenerate
+the tag in `configs/app/model_release.yaml`, use a fresh output directory, regenerate
 the manifest and publish another release.
 
 ## Comparison reports

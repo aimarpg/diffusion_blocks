@@ -48,7 +48,7 @@ def experiment_configs(suite: dict, phase: str, all_seeds: bool, budget: str = '
 def main() -> None:
     """Lanza los procesos en serie; --resume continúa o salta los ya terminados."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--config', type=Path, default=Path('configs/full_experiment.yaml'))
+    parser.add_argument('--config', type=Path, default=Path('configs/e/full_experiment.yaml'))
     parser.add_argument('--phase', choices=['verify', 'calibrate', 'train'], required=True)
     parser.add_argument('--budget', choices=['course', 'extended', 'dataset'], default='course')
     parser.add_argument('--all-seeds', action='store_true')

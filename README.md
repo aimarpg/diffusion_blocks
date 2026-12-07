@@ -32,17 +32,16 @@ python run.py --smoke
 python run.py --config configs/overfit.yaml
 
 # C: preparar TinyStories y tokenizer, una sola vez y fuera del entrenamiento
-python scripts/prepare_pilot.py --config configs/prepare_pilot.yaml
+python scripts/prepare_pilot.py --config configs/datos/prepare_pilot.yaml
 
 # C: dos procesos separados, en CUDA/T4
-python run.py --config configs/pilot_baseline.yaml
-python run.py --config configs/pilot_diffusion.yaml
+python run.py --config configs/c/pilot_baseline.yaml
+python run.py --config configs/c/pilot_diffusion.yaml
 
 # D: aprendizaje y generalización en TinyStories (CUDA, ~10 min por test en RTX 2070)
-python scripts/prepare_pilot.py --config configs/prepare_learn.yaml
-python run.py --config configs/learn_baseline.yaml
-python run.py --config configs/learn_diffusion_noise_c.yaml        # ruido de C
-python run.py --config configs/learn_diffusion_noise_shifted.yaml  # ruido tuneado
+python scripts/prepare_pilot.py --config configs/datos/prepare_learn.yaml
+python run.py --config configs/d/learn_baseline.yaml
+python run.py --config configs/d/learn_diffusion_noise_shifted.yaml  # ruido tuneado
 
 # Comparar recursos de las ejecuciones C
 python scripts/compare_pilot.py \
@@ -55,7 +54,7 @@ python tools/tiiac_check.py .
 
 A/B usan historias de prueba escritas localmente y tokenizer de bytes, sin descargas. C usa el tokenizer oficial y TinyStories con splits oficiales, revisiones resueltas a SHA y hashes del cache tokenizado. No hay importación de pesos oficiales: los modelos se inicializan desde cero.
 
-`configs/default.yaml` es una copia del piloto C diffusion, no un entrenamiento científico completo ya validado. Los comandos CPU explícitos son A y B.
+`run.py` necesita `--smoke` o `--config`; los comandos CPU explícitos son A y B. La configuración de D con el ruido de C (bloques 1-2 con pérdida 0 desde el inicio) se retiró; sigue en el historial de git.
 
 ## Artefactos y seguimiento
 
@@ -74,17 +73,24 @@ La aplicación web y el fine-tuning de checkpoints oficiales quedan pendientes. 
 ## Estructura
 
 ```text
-configs/                  Hiperparámetros y presupuestos de cada prueba
+configs/smoke.yaml, overfit.yaml   Pruebas A y B (CPU)
+configs/c/                Piloto C de recursos (T4)
+configs/d/                Prueba D (50k historias)
+configs/e/                Experimento E (30 capas): variantes, suites y smokes de tests
+configs/datos/            Preparación de los caches tokenizados de C, D y E
+configs/evaluacion/       Evaluación de E y D
+configs/app/              Demo, publicación de modelos y manifiesto de hashes
 src/data/text.py          Tokenización offline y cache de TinyStories
 src/models/language.py    Transformer, máscaras, denoisers y sampler
 src/models/factory.py     Selección de arquitectura
-src/training/probes.py    Entrenamiento, evaluación fija y perfilado
+src/training/probes.py    Pruebas A-D: entrenamiento, evaluación fija y perfilado
+src/training/full.py      Experimento E: acumulación y checkpoints reanudables
+src/app/                  Demo de terminal (solo carga checkpoints)
 src/utils/                Semillas y seguimiento W&B
-scripts/prepare_pilot.py   Preparación de datos para C
-scripts/compare_pilot.py   Comparación de recursos bajo condiciones iguales
+scripts/                  Preparar datos, entrenar, evaluar y publicar modelos
 tests/                    Contratos de causalidad, aislamiento y reproducibilidad
-docs/                     Diseño y guía de ejecución
-run.py                    Entrada única
+docs/                     Diseño y guías de ejecución
+run.py                    Entrada única (A-E); demo.py: demo de generación
 ```
 
 Uso de IA documentado en [AI_USAGE.md](AI_USAGE.md).
@@ -95,7 +101,7 @@ La guía de [entrenamiento completo](docs/full_training.md) documenta preparaci�
 calibración GPU, entrenamiento reanudable, presupuestos y comparación de calidad.
 
 ```bash
-python scripts/prepare_pilot.py --config configs/prepare_full.yaml
+python scripts/prepare_pilot.py --config configs/datos/prepare_full.yaml
 python scripts/train_full.py --phase calibrate
 python scripts/train_full.py --phase train
 python scripts/evaluate_full.py --quick
@@ -140,4 +146,4 @@ python demo.py --model d-adjusted e-adjusted --prompt "One day, Lily found a shi
 
 La [guía de la demo](docs/demo_cli.md) explica el uso interactivo, la comparación,
 las semillas, CPU/GPU y cómo guardar ejemplos. Las rutas y valores por defecto
-están en `configs/demo.yaml`.
+están en `configs/app/demo.yaml`.

@@ -72,8 +72,8 @@ def test_download_selection_and_paths(tmp_path: Path, monkeypatch: pytest.Monkey
 
 def test_release_manifest_matches_demo() -> None:
     """All configured model and tokenizer paths are covered by the committed manifest."""
-    manifest = json.loads(Path('configs/model_assets.json').read_text())
-    demo = yaml.safe_load(Path('configs/demo.yaml').read_text())
+    manifest = json.loads(Path('configs/app/model_assets.json').read_text())
+    demo = yaml.safe_load(Path('configs/app/demo.yaml').read_text())
     assets = manifest['assets']
     assert {a['model']: a['path'] for a in assets if 'model' in a} == {
         name: model['checkpoint'] for name, model in demo['models'].items()}

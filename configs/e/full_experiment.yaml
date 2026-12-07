@@ -1,7 +1,7 @@
 configs:
-- configs/full_baseline.yaml
-- configs/full_diffusion_original.yaml
-- configs/full_diffusion_adjusted.yaml
+- configs/e/full_baseline.yaml
+- configs/e/full_diffusion_original.yaml
+- configs/e/full_diffusion_adjusted.yaml
 seeds:
 - 42
 - 43

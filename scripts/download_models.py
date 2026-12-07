@@ -74,7 +74,7 @@ def download_asset(asset: dict, base_url: str, force: bool = False) -> None:
 def main(argv: list[str] | None = None) -> int:
     """Download selected models and their tokenizer, or list the release assets."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--manifest', default='configs/model_assets.json')
+    parser.add_argument('--manifest', default='configs/app/model_assets.json')
     parser.add_argument('--models', nargs='+', help='Model aliases; default: all six')
     parser.add_argument('--list', action='store_true')
     parser.add_argument('--force', action='store_true', help='Replace files with different checksums')
