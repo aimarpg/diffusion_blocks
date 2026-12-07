@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Entrada única: --smoke (A), --config configs/overfit.yaml (B) o pilot_*.yaml (C)."""
+"""Entrada única: --smoke (A), --config configs/overfit.yaml (B), configs/c|d/*.yaml (C/D) o configs/e/*.yaml (E)."""
 from __future__ import annotations
 
 import argparse
@@ -19,10 +19,12 @@ def cargar_config(ruta: Path) -> dict:
 def main() -> int:
     """Ejecuta una prueba y devuelve error cuando falla su criterio de aceptación."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--config', type=Path, default=Path('configs/default.yaml'))
+    parser.add_argument('--config', type=Path)
     parser.add_argument('--smoke', action='store_true')
     parser.add_argument('--resume', type=Path, help='Checkpoint full-v1 del experimento E')
     args = parser.parse_args()
+    if not args.smoke and args.config is None:
+        parser.error('usar --smoke o --config <ruta>')
     cfg = cargar_config(Path('configs/smoke.yaml') if args.smoke else args.config)
     if cfg['experimento']['prueba'] == 'E':
         from src.training.full import run_full

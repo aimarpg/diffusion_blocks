@@ -1,0 +1,44 @@
+# Benchmark automático de generación (scripts/benchmark_generation.py).
+# Mismos prompts del test reservado (validation oficial 2000-4000) para todos los sistemas.
+# Gen PPL con juez externo + MAUVE + diversidad; el texto humano de test es la referencia.
+device: cuda
+cpu_threads: 1
+output: runs/generation_benchmark_d
+data_path: data/full_tokens
+prompt_count: 500
+prompt_tokens: 16
+max_new_tokens: 128
+generation_batch_size: 100
+# Muestra principal: una por prompt (base de todas las métricas salvo seed_duplicates).
+seed: 456
+# Segunda muestra en los primeros prompts: ¿cambia la continuación con otra seed?
+diversity:
+  seed: 457
+  prompts: 100
+diffusion:
+  steps_per_block: 8
+  clamp: true
+# Baseline: 0 = greedy (argmax); >0 muestrea de softmax(logits/T). Diffusion no tiene temperatura.
+baseline_temperatures: [0.0, 0.7, 0.85, 1.0]
+models:
+  random:
+    baseline: runs/prueba_d_baseline/checkpoint.pt
+    diffusion: runs/prueba_d_diffusion_noise_shifted/checkpoint.pt
+  smollm2:
+    baseline: runs/prueba_d_baseline_smollm2/checkpoint.pt
+    diffusion: runs/prueba_d_diffusion_smollm2/checkpoint.pt
+  small_ar:
+    baseline: runs/prueba_d_baseline_small_ar/checkpoint.pt
+    diffusion: runs/prueba_d_diffusion_small_ar/checkpoint.pt
+judge:
+  model_id: openai-community/gpt2-large
+  revision: 32b71b12589c2f8d625668d2335a01cac3249519
+  batch_size: 4
+mauve:
+  # Características: último estado oculto del juez sobre prompt + continuación (como MAUVE original).
+  scaling_factor: 5
+  kmeans_explained_var: 0.9
+  seed: 25
+bootstrap:
+  resamples: 2000
+  seed: 123

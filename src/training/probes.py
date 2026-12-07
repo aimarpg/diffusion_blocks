@@ -14,6 +14,7 @@ from torch.nn import functional as F
 from torch.utils.data import DataLoader
 
 from src.data.text import load_text
+from src.models.codebook import apply_codebook
 from src.models.language import LanguageModel
 from src.models.factory import construir_modelo
 from src.utils.seed import fijar_seed, seed_temporal
@@ -38,15 +39,20 @@ def loss_for(model: LanguageModel, tokens: torch.Tensor, valid: torch.Tensor, bl
 
 
 @torch.no_grad()
-def evaluate(model: LanguageModel, loader: DataLoader, cfg: dict, device: torch.device) -> dict[str, float]:
-    """Evalúa bloques con ruido fijo, restaurando el estado RNG del entrenamiento."""
+def evaluate(model: LanguageModel, loader: DataLoader, cfg: dict, device: torch.device,
+             blocks: list[int] | None = None) -> dict[str, float]:
+    """Evalúa bloques con ruido fijo, restaurando el estado RNG del entrenamiento.
+
+    blocks limita la evaluación a esos bloques (entrenamiento secuencial); 'loss' solo con todos.
+    """
     was_training = model.training
     model.eval()
     result = {}
     # En sigma máximo el token actual es casi irrecuperable del ruido: la CE del bloque 0
     # aproxima (algo optimista) la CE de siguiente token y se compara con el baseline.
-    passes = [(f'loss_block_{block}', block, None) for block in range(len(model.blocks))]
-    if model.diffusion:
+    selected = list(range(len(model.blocks))) if blocks is None else blocks
+    passes = [(f'loss_block_{block}', block, None) for block in selected]
+    if model.diffusion and 0 in selected:
         passes.append(('loss_sigma_max', 0, float(model.boundaries[0])))
     with seed_temporal(cfg['evaluacion']['seed']):
         for key, block, sigma in passes:
@@ -60,8 +66,9 @@ def evaluate(model: LanguageModel, loader: DataLoader, cfg: dict, device: torch.
             if not count:
                 raise ValueError('Evaluación sin tokens')
             result[key] = total / count
-    blocks = [result[f'loss_block_{block}'] for block in range(len(model.blocks))]
-    result['loss'] = sum(blocks) / len(blocks)
+    if blocks is None:
+        losses = [result[f'loss_block_{block}'] for block in range(len(model.blocks))]
+        result['loss'] = sum(losses) / len(losses)
     if not model.diffusion:
         result['perplexity'] = math.exp(result['loss'])
     model.train(was_training)
@@ -100,7 +107,9 @@ def run_probe(cfg: dict) -> dict:
         torch.set_num_threads(tcfg['cpu_threads'])
         run = abrir_run(cfg)
         train, validation, tokenizer, metadata = load_text(cfg)
-        model = construir_modelo(cfg).to(device)
+        model = construir_modelo(cfg)
+        codebook = apply_codebook(model, cfg, metadata)
+        model = model.to(device)
         groups = [list(block.parameters()) for block in model.blocks] if model.diffusion else [[p for p in model.parameters() if p.requires_grad]]
         optimizers = [torch.optim.AdamW(params, lr=tcfg['learning_rate'], weight_decay=tcfg['weight_decay'], betas=tuple(tcfg['betas'])) for params in groups]
         scaler = (torch.amp.GradScaler('cuda', enabled=tcfg['precision'] == 'fp16')
@@ -238,6 +247,7 @@ def run_probe(cfg: dict) -> dict:
             'method': cfg['modelo']['method'],
             'config': cfg,
             'data': metadata,
+            'codebook': codebook,
             'environment': {
                 'torch': str(torch.__version__),
                 'cuda': torch.version.cuda,

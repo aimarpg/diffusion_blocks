@@ -74,7 +74,7 @@ def summarize(configs: list[dict], output: Path) -> list[dict]:
 def main() -> None:
     """Ejecuta cada calibración en un proceso nuevo, también después de un OOM."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--config', type=Path, default=Path('configs/batch_calibration.yaml'))
+    parser.add_argument('--config', type=Path, default=Path('configs/e/batch_calibration.yaml'))
     parser.add_argument('--resume', action='store_true')
     parser.add_argument('--report-only', action='store_true')
     parser.add_argument('--dry-run', action='store_true')

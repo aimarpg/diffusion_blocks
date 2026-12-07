@@ -13,3 +13,8 @@ pytest==8.3.4
 transformers==4.46.3
 datasets==3.1.0
 huggingface-hub==0.26.2
+safetensors==0.8.0
+# Benchmark de generación (MAUVE).
+mauve-text==0.4.0
+scikit-learn==1.9.1
+faiss-cpu==1.16.1

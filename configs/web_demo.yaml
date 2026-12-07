@@ -1,4 +1,4 @@
-demo_config: configs/demo.yaml
+demo_config: configs/app/demo.yaml
 host: 127.0.0.1
 port: 8000
 max_panels: 3

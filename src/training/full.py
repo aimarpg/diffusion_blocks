@@ -13,6 +13,7 @@ from typing import Any
 import torch
 
 from src.data.text import load_text
+from src.models.codebook import apply_codebook
 from src.models.factory import construir_modelo
 from src.training.probes import evaluate, loss_for
 from src.utils.seed import capturar_rng, fijar_seed, generador_datos, restaurar_rng
@@ -38,15 +39,24 @@ class BatchStream:
         self.position = 0
         self.epoch = 0
 
-    def next(self) -> tuple[torch.Tensor, torch.Tensor]:
-        """Devuelve un microbatch; la última tanda de una época puede ser menor."""
+    def _advance(self) -> torch.Tensor:
+        """Índices del siguiente microbatch; abre una época nueva al agotar la anterior."""
         if self.position == len(self.order):
             self.order = torch.randperm(len(self.dataset), generator=self.generator)
             self.position = 0
             self.epoch += 1
         ids = self.order[self.position:self.position + self.batch_size]
         self.position += len(ids)
+        return ids
+
+    def next(self) -> tuple[torch.Tensor, torch.Tensor]:
+        """Devuelve un microbatch; la última tanda de una época puede ser menor."""
+        ids = self._advance()
         return tuple(tensor[ids] for tensor in self.dataset.tensors)
+
+    def skip(self) -> None:
+        """Avanza un microbatch sin materializarlo (datos asignados a otro bloque)."""
+        self._advance()
 
     def state_dict(self) -> dict:
         """Captura permutación, cursor y generador de la próxima época."""
@@ -60,6 +70,40 @@ class BatchStream:
             raise ValueError('Dataset distinto del checkpoint')
         self.position, self.epoch = state['position'], state['epoch']
         self.generator.set_state(state['generator'].cpu())
+
+
+def take_update(stream: BatchStream, accumulation: int, epoch_mode: bool, materialize: bool = True) -> list:
+    """Microbatches de una actualización; en modo época no cruza el final de la época."""
+    batches = []
+    for _ in range(accumulation):
+        batches.append(stream.next() if materialize else stream.skip())
+        if epoch_mode and stream.position == len(stream.order):
+            break  # Conservar el último batch parcial sin repetir datos de la próxima época.
+    return batches
+
+
+def block_plan(tcfg: dict, blocks: int, steps_per_epoch: int, epochs: int | None) -> dict:
+    """Orden de entrenamiento de los bloques y datos que ve cada uno.
+
+    interleaved/split: el bloque k % B entrena con la actualización k (comportamiento original).
+    sequential/split: mismas actualizaciones por bloque que interleaved, pero un bloque tras otro.
+    sequential/full: cada bloque recorre todos los datos (B veces más actualizaciones).
+    """
+    schedule = tcfg.get('block_schedule', 'interleaved')
+    data = tcfg.get('block_data', 'split')
+    if schedule not in ('interleaved', 'sequential') or data not in ('split', 'full'):
+        raise ValueError('block_schedule: interleaved|sequential; block_data: split|full')
+    if data == 'full' and schedule != 'sequential':
+        raise ValueError('block_data full requiere block_schedule sequential')
+    if schedule == 'sequential' and blocks < 2:
+        raise ValueError('block_schedule sequential solo aplica a diffusion')
+    target = steps_per_epoch * epochs if epochs is not None else tcfg['max_steps']
+    if data == 'full':
+        per_block = steps_per_epoch * epochs if epochs is not None else math.ceil(tcfg['max_steps'] / blocks)
+        return {'schedule': schedule, 'data': data, 'phases': blocks, 'data_updates': per_block,
+                'total_updates': per_block * blocks, 'lr_horizon': per_block}
+    return {'schedule': schedule, 'data': data, 'phases': blocks if schedule == 'sequential' else 1,
+            'data_updates': target, 'total_updates': target, 'lr_horizon': math.ceil(target / blocks)}
 
 
 def learning_rate(cfg: dict, update: int, total: int) -> float:
@@ -88,6 +132,9 @@ def resume_signature(cfg: dict) -> dict:
     result.pop('presupuesto', None)
     result['entrenamiento'].pop('max_train_seconds', None)
     result['entrenamiento'].pop('intermediate_checkpoints', None)
+    # Checkpoints anteriores a estas claves usaban el reparto intercalado.
+    result['entrenamiento'].setdefault('block_schedule', 'interleaved')
+    result['entrenamiento'].setdefault('block_data', 'split')
     return result
 
 
@@ -133,7 +180,15 @@ def run_full(cfg: dict, resume: Path | None = None, stop_after: int | None = Non
     torch.set_num_threads(tcfg['cpu_threads'])
     train, validation, _, metadata = load_text(cfg)
     steps_per_epoch = math.ceil(math.ceil(len(train.dataset) / cfg['datos']['batch_size']) / tcfg['gradient_accumulation_steps'])
-    target_steps = steps_per_epoch * epochs if epochs is not None else tcfg['max_steps']
+    model = construir_modelo(cfg)
+    codebook = apply_codebook(model, cfg, metadata)
+    if codebook:
+        print(f"Codebook externo {codebook['path']} sha256={codebook['sha256'][:12]} normalize={codebook['normalize']}", flush=True)
+    model = model.to(device)
+    groups = [list(block.parameters()) for block in model.blocks] if model.diffusion else [[p for p in model.parameters() if p.requires_grad]]
+    plan = block_plan(tcfg, len(groups), steps_per_epoch, epochs)
+    sequential = plan['schedule'] == 'sequential'
+    target_steps = plan['total_updates']
     if intermediate_count >= target_steps:
         raise ValueError('intermediate_checkpoints debe ser menor que el número de pasos')
     intermediate_steps = {
@@ -143,18 +198,22 @@ def run_full(cfg: dict, resume: Path | None = None, stop_after: int | None = Non
     output.mkdir(parents=True, exist_ok=True)
     with (output / 'config.json').open('w' if saved else 'x', encoding='utf-8') as stream:
         json.dump(cfg, stream, indent=2)
-    print(f'Training windows={len(train.dataset)}; target updates={target_steps}; epochs={epochs}', flush=True)
-    model = construir_modelo(cfg).to(device)
-    groups = [list(block.parameters()) for block in model.blocks] if model.diffusion else [[p for p in model.parameters() if p.requires_grad]]
+    print(f"Training windows={len(train.dataset)}; target updates={target_steps}; epochs={epochs}; "
+          f"blocks={plan['schedule']}/{plan['data']}", flush=True)
     optimizers = [torch.optim.AdamW(params, lr=tcfg['learning_rate'], betas=tuple(tcfg['betas']), weight_decay=tcfg['weight_decay']) for params in groups]
     scaler = torch.amp.GradScaler('cuda', init_scale=tcfg['initial_loss_scale'], enabled=tcfg['precision'] == 'fp16')
     stream = BatchStream(train.dataset, cfg['datos']['batch_size'], cfg['experimento']['seed'])
     counts, token_counts = [0] * len(groups), [0] * len(groups)
     step = skipped = 0
+    # phase: bloque en entrenamiento (sequential); cursor: actualizaciones del stream consumidas en la fase.
+    phase = cursor = 0
+    phase_start = 0.0
+    phase_epochs: list[float] = []
     elapsed = 0.0
     curve: list[dict] = []
     initial: dict = {}
-    best_score = float('inf')
+    best_score: float | list[float] = [float('inf')] * len(groups) if sequential else float('inf')
+    best_blocks: dict[int, dict] = {}
     profile = {'seconds': 0.0, 'tokens': 0, 'updates': 0}
     run = abrir_run(cfg)
     try:
@@ -168,17 +227,38 @@ def run_full(cfg: dict, resume: Path | None = None, stop_after: int | None = Non
             stream.load_state_dict(saved['stream'])
             counts, token_counts = saved['updates'], saved['tokens_per_block']
             step, skipped, elapsed = saved['step'], saved['skipped'], saved['elapsed_seconds']
+            phase, cursor = saved.get('phase', 0), saved.get('cursor', saved['step'])
+            phase_start, phase_epochs = saved.get('phase_start', 0.0), saved.get('phase_epochs', [])
             curve, initial, best_score, profile = saved['curve'], saved['initial'], saved['best_score'], saved['profile']
             expected_gpu = saved['environment']['gpu']
             actual_gpu = torch.cuda.get_device_name(device) if device.type == 'cuda' else None
             if saved['environment']['torch'] != str(torch.__version__) or expected_gpu != actual_gpu:
                 raise ValueError('Reanudar exactamente requiere la misma versión de PyTorch y GPU')
             restaurar_rng(saved['rng'])
+            if sequential and (output / 'best.pt').exists():
+                stored = torch.load(output / 'best.pt', map_location='cpu', weights_only=True)['model']
+                for block in (b for b in range(len(groups)) if math.isfinite(best_score[b])):
+                    prefix = f'blocks.{block}.'
+                    best_blocks[block] = {k[len(prefix):]: v for k, v in stored.items() if k.startswith(prefix)}
         else:
             initial = evaluate(model, validation, cfg, device)
             registrar(run, {f'initial/{k}': v for k, v in initial.items()}, 0)
         environment = {'torch': str(torch.__version__), 'cuda': torch.version.cuda,
                        'python': platform.python_version(), 'gpu': torch.cuda.get_device_name(device) if device.type == 'cuda' else None}
+        def place(active: int | None) -> None:
+            """Sequential: en el dispositivo solo el bloque activo y su AdamW; None sube todos los pesos para evaluar."""
+            cpu = torch.device('cpu')
+            for index, (block, optimizer) in enumerate(zip(model.blocks, optimizers, strict=True)):
+                block.to(device if active is None or index == active else cpu)
+                for state in optimizer.state.values():
+                    for key, value in state.items():
+                        if torch.is_tensor(value) and key != 'step':  # AdamW guarda step en CPU.
+                            state[key] = value.to(device if index == active else cpu)
+            if device.type == 'cuda':
+                torch.cuda.empty_cache()
+
+        if sequential and phase < plan['phases']:
+            place(phase)
         if device.type == 'cuda':
             torch.cuda.synchronize(device)
             torch.cuda.reset_peak_memory_stats(device)
@@ -206,15 +286,31 @@ def run_full(cfg: dict, resume: Path | None = None, stop_after: int | None = Non
                     'optimizers': [opt.state_dict() for opt in optimizers], 'scaler': scaler.state_dict(),
                     'stream': stream.state_dict(), 'rng': capturar_rng(), 'metadata': metadata,
                     'step': step, 'updates': counts, 'tokens_per_block': token_counts,
+                    'phase': phase, 'cursor': cursor, 'phase_start': phase_start, 'phase_epochs': phase_epochs,
                     'skipped': skipped, 'elapsed_seconds': elapsed + time.perf_counter() - started,
                     'curve': curve, 'initial': initial, 'best_score': best_score,
                     'profile': profile, 'environment': environment}
 
-        def validate() -> dict:
+        def best_checkpoint() -> dict:
+            """Sequential: cada bloque con sus mejores pesos de validación (los que no tienen, los actuales)."""
+            state = checkpoint()
+            for block, weights in best_blocks.items():
+                state['model'].update({f'blocks.{block}.{k}': v for k, v in weights.items()})
+            return state
+
+        def validate(final: bool = False) -> dict:
             nonlocal best_score
-            metrics = evaluate(model, validation, cfg, device)
-            curve.append({'step': step, **metrics})
+            blocks = [phase] if sequential and not final else None
+            metrics = evaluate(model, validation, cfg, device, blocks)
+            curve.append({'step': step, **({'phase': phase} if blocks else {}), **metrics})
             registrar(run, {f'validation/{k}': v for k, v in metrics.items()}, step)
+            if sequential:
+                score = metrics.get(f'loss_block_{phase}') if not final else None
+                if score is not None and score < best_score[phase]:
+                    best_score[phase] = score
+                    best_blocks[phase] = {k: v.detach().cpu().clone() for k, v in model.blocks[phase].state_dict().items()}
+                    save_checkpoint(output / 'best.pt', best_checkpoint())
+                return metrics
             score = metrics['loss_sigma_max'] if model.diffusion else metrics['loss']
             if score < best_score:
                 best_score = score
@@ -224,22 +320,42 @@ def run_full(cfg: dict, resume: Path | None = None, stop_after: int | None = Non
         if not saved:
             save_checkpoint(output / 'last.pt', checkpoint())
         with (output / 'steps.jsonl').open('a', encoding='utf-8') as log:
-            while step < target_steps:
-                time_limit_reached = tcfg['max_train_seconds'] is not None and elapsed + time.perf_counter() - started >= tcfg['max_train_seconds']
-                if time_limit_reached or (stop_after is not None and step >= stop_after):
+            while phase < plan['phases']:
+                if stop_after is not None and step >= stop_after:
                     break
-                block = step % len(groups)
+                now = elapsed + time.perf_counter() - started
+                limit = tcfg['max_train_seconds']
+                # Sequential reparte el límite de tiempo a partes iguales entre fases.
+                out_of_time = limit is not None and (now - phase_start >= limit / plan['phases'] if sequential else now >= limit)
+                if cursor >= plan['data_updates'] or out_of_time:
+                    if not sequential:
+                        break
+                    if not curve or curve[-1]['step'] != step or curve[-1].get('phase') != phase:
+                        validate()  # Toda fase termina con su validación: fija el mejor estado del bloque.
+                    phase_epochs.append(stream.epoch + stream.position / len(stream.order))
+                    print(f'Fin de fase: bloque {phase}; actualizaciones {counts[phase]}', flush=True)
+                    phase += 1
+                    cursor = 0
+                    phase_start = elapsed + time.perf_counter() - started
+                    stream = BatchStream(train.dataset, cfg['datos']['batch_size'], cfg['experimento']['seed'])
+                    if phase < plan['phases']:
+                        place(phase)
+                    save_checkpoint(output / 'last.pt', checkpoint())
+                    continue
+                block = phase if sequential else cursor % len(groups)
+                epoch_mode = epochs is not None
+                if sequential and plan['data'] == 'split' and cursor % len(groups) != phase:
+                    take_update(stream, tcfg['gradient_accumulation_steps'], epoch_mode, materialize=False)
+                    cursor += 1
+                    continue
                 optimizer = optimizers[block]
                 for opt in optimizers:
                     opt.zero_grad(set_to_none=True)
-                lr = learning_rate(tcfg, counts[block], math.ceil(target_steps / len(groups)))
+                lr = learning_rate(tcfg, counts[block], plan['lr_horizon'])
                 for group in optimizer.param_groups:
                     group['lr'] = lr
-                batches = []
-                for _ in range(tcfg['gradient_accumulation_steps']):
-                    batches.append(stream.next())
-                    if epochs is not None and stream.position == len(stream.order):
-                        break  # Conservar el último batch parcial sin repetir datos de la próxima época.
+                batches = take_update(stream, tcfg['gradient_accumulation_steps'], epoch_mode)
+                cursor += 1
                 # Peso por token, incluyendo microbatches parciales y padding.
                 n = sum(int((valid[:, :-1] if model.diffusion else valid[:, 1:]).sum()) for _, valid in batches)
                 if not n:
@@ -278,7 +394,7 @@ def run_full(cfg: dict, resume: Path | None = None, stop_after: int | None = Non
                     profile['seconds'] += seconds
                     profile['tokens'] += n
                     profile['updates'] += 1
-                row = {'step': step, 'block': block, 'loss': aggregate, 'lr': lr,
+                row = {'step': step, 'block': block, 'phase': phase, 'loss': aggregate, 'lr': lr,
                        'gradient_norm': float(norm) if torch.isfinite(norm) else None,
                        'updated': updated, 'tokens': n, 'seconds': seconds, 'epoch': stream.epoch}
                 log.write(json.dumps(row) + '\n')
@@ -297,12 +413,22 @@ def run_full(cfg: dict, resume: Path | None = None, stop_after: int | None = Non
                     save_checkpoint(output / 'last.pt', checkpoint())
         # Guardar antes y después: evaluación restaura RNG y un fallo no pierde el entrenamiento.
         save_checkpoint(output / 'last.pt', checkpoint())
-        final = validate() if not curve or curve[-1]['step'] != step else {k: v for k, v in curve[-1].items() if k != 'step'}
+        training_peak = torch.cuda.max_memory_allocated(device) if device.type == 'cuda' else 0
+        if sequential:
+            if phase < plan['phases']:
+                final = None  # Interrumpido (stop_after): la evaluación final llega al terminar todas las fases.
+            else:
+                place(None)
+                final = validate(final=True)
+                save_checkpoint(output / 'best.pt', best_checkpoint())
+        else:
+            final = validate() if not curve or curve[-1]['step'] != step else {k: v for k, v in curve[-1].items() if k != 'step'}
         save_checkpoint(output / 'last.pt', checkpoint())
         report = {'config': cfg, 'environment': environment, 'data': metadata,
                   'step': step, 'completed_steps': step >= target_steps,
                   'target_steps': target_steps, 'training_windows': len(train.dataset),
-                  'epochs_completed': stream.epoch + stream.position / len(stream.order),
+                  'block_schedule': plan['schedule'], 'block_data': plan['data'],
+                  'epochs_completed': phase_epochs if sequential else stream.epoch + stream.position / len(stream.order),
                   'updates_per_block': counts, 'tokens_per_block': token_counts, 'skipped_updates': skipped,
                   'initial': initial, 'validation': final, 'validation_curve': curve,
                   'elapsed_seconds': elapsed + time.perf_counter() - started,
@@ -310,6 +436,7 @@ def run_full(cfg: dict, resume: Path | None = None, stop_after: int | None = Non
                   'session_pipeline_seconds': time.perf_counter() - session_start,
                   'training_tokens_per_second': profile['tokens'] / profile['seconds'] if profile['seconds'] else None,
                   'profile': profile,
+                  'training_peak_allocated_bytes': training_peak,
                   'peak_allocated_bytes': torch.cuda.max_memory_allocated(device) if device.type == 'cuda' else 0,
                   'peak_reserved_bytes': torch.cuda.max_memory_reserved(device) if device.type == 'cuda' else 0,
                   'parameters_total': sum(p.numel() for p in model.parameters()),

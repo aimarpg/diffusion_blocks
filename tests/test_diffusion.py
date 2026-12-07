@@ -137,7 +137,7 @@ def test_common_frozen_codebook(config: dict) -> None:
 
 def test_complete_model_sizes() -> None:
     """Valida tamaños C sin reservar cientos de MB de memoria real."""
-    for path, expected in [('configs/pilot_baseline.yaml', 134515008), ('configs/pilot_diffusion.yaml', 144628992)]:
+    for path, expected in [('configs/c/pilot_baseline.yaml', 134515008), ('configs/c/pilot_diffusion.yaml', 144628992)]:
         cfg = yaml.safe_load(Path(path).read_text())
         with torch.device('meta'):
             model = construir_modelo(cfg)
@@ -166,7 +166,7 @@ def test_c_requires_cuda_and_writes_failure(tmp_path: Path, monkeypatch: pytest.
     """El piloto no sustituye silenciosamente la T4 por CPU."""
     import json
     from src.training.probes import run_probe
-    cfg = yaml.safe_load(Path('configs/pilot_diffusion.yaml').read_text())
+    cfg = yaml.safe_load(Path('configs/c/pilot_diffusion.yaml').read_text())
     cfg['salida']['directory'] = 'run'
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(torch.cuda, 'is_available', lambda: False)
@@ -179,8 +179,8 @@ def test_c_requires_cuda_and_writes_failure(tmp_path: Path, monkeypatch: pytest.
 def test_compare_rejects_different_conditions() -> None:
     """No se presentan ratios como comparables si se cambió la longitud."""
     from scripts.compare_pilot import compare
-    base_cfg = yaml.safe_load(Path('configs/pilot_baseline.yaml').read_text())
-    diff_cfg = yaml.safe_load(Path('configs/pilot_diffusion.yaml').read_text())
+    base_cfg = yaml.safe_load(Path('configs/c/pilot_baseline.yaml').read_text())
+    diff_cfg = yaml.safe_load(Path('configs/c/pilot_diffusion.yaml').read_text())
     baseline = {'method': 'baseline', 'prueba': 'C', 'passed': True, 'config': base_cfg}
     diffusion = {'method': 'diffusion', 'prueba': 'C', 'passed': True, 'config': diff_cfg}
     diff_cfg['datos']['sequence_length'] *= 2
