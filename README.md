@@ -85,7 +85,7 @@ src/models/language.py    Transformer, máscaras, denoisers y sampler
 src/models/codebook.py    Carga de codebooks externos congelados
 src/models/factory.py     Selección de arquitectura
 src/training/probes.py    Pruebas A-D: entrenamiento, evaluación fija y perfilado
-src/training/full.py      Experimento E: acumulación y checkpoints reanudables
+src/training/full.py      Experimento E: acumulación, checkpoints reanudables, bloques por fases
 src/app/                  Demo de terminal (solo carga checkpoints)
 src/utils/                Semillas y seguimiento W&B
 scripts/                  Preparar datos, entrenar, evaluar, benchmark, codebooks y modelos publicados

@@ -57,6 +57,9 @@ entrenamiento:
   min_lr_ratio: 0.1
   profile_warmup_steps: 12
   initial_loss_scale: 1024
+  # interleaved: el bloque k % 3 entrena con la actualización k. Ver docs/full_training.md.
+  block_schedule: interleaved
+  block_data: split
 evaluacion:
   seed: 123
   max_batches: 16
