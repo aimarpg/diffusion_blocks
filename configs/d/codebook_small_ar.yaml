@@ -1,0 +1,3 @@
+# Codebook propio: entrena el AR pequeño de la etapa 1 y exporta su embedding.
+train_config: configs/d/learn_embeddings_small.yaml
+output: data/codebooks/small_ar_d.pt

@@ -75,19 +75,20 @@ La aplicación web y el fine-tuning de checkpoints oficiales quedan pendientes. 
 ```text
 configs/smoke.yaml, overfit.yaml   Pruebas A y B (CPU)
 configs/c/                Piloto C de recursos (T4)
-configs/d/                Prueba D (50k historias)
+configs/d/                Prueba D (50k historias) y codebook del AR pequeño / SmolLM2
 configs/e/                Experimento E (30 capas): variantes, suites y smokes de tests
 configs/datos/            Preparación de los caches tokenizados de C, D y E
-configs/evaluacion/       Evaluación de E y D
+configs/evaluacion/       Evaluación de E/D y benchmark de generación
 configs/app/              Demo, publicación de modelos y manifiesto de hashes
 src/data/text.py          Tokenización offline y cache de TinyStories
 src/models/language.py    Transformer, máscaras, denoisers y sampler
+src/models/codebook.py    Carga de codebooks externos congelados
 src/models/factory.py     Selección de arquitectura
 src/training/probes.py    Pruebas A-D: entrenamiento, evaluación fija y perfilado
 src/training/full.py      Experimento E: acumulación y checkpoints reanudables
 src/app/                  Demo de terminal (solo carga checkpoints)
 src/utils/                Semillas y seguimiento W&B
-scripts/                  Preparar datos, entrenar, evaluar y publicar modelos
+scripts/                  Preparar datos, entrenar, evaluar, benchmark, codebooks y modelos publicados
 tests/                    Contratos de causalidad, aislamiento y reproducibilidad
 docs/                     Diseño y guías de ejecución
 run.py                    Entrada única (A-E); demo.py: demo de generación
