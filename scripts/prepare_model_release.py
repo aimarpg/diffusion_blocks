@@ -68,7 +68,7 @@ def prepare(settings: dict) -> dict:
 def main() -> None:
     """Prepare the release described by the project configuration."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--config', default='configs/model_release.yaml')
+    parser.add_argument('--config', default='configs/app/model_release.yaml')
     args = parser.parse_args()
     prepare(yaml.safe_load(local_path(args.config).read_text()))
 

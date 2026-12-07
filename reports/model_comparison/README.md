@@ -9,7 +9,7 @@ These files are byte-for-byte copies of the existing quick FP32 results in:
 Start with `probe_d_vs_full_dataset_quick/comparison.csv` or
 `probe_d_vs_full_dataset_quick/matched_generations.csv`.
 
-All six checkpoint hashes in these evaluations match `configs/model_assets.json`.
+All six checkpoint hashes in these evaluations match `configs/app/model_assets.json`.
 The original `runs/` references inside reports are retained for provenance;
 the corresponding report files are copied here under the same directory names.
 These copies can be inspected without downloading checkpoints or preparing data.

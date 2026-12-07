@@ -7,8 +7,8 @@ The baseline has one 30-layer stack. Each diffusion model has three independent
 parameters and diffusion has 144,628,992. The random, tied embedding/output table
 is frozen in all variants. No pretrained SmolLM2 weights are imported.
 
-The three configs are `configs/full_baseline.yaml`,
-`configs/full_diffusion_original.yaml`, and `configs/full_diffusion_adjusted.yaml`.
+The three configs are `configs/e/full_baseline.yaml`,
+`configs/e/full_diffusion_original.yaml`, and `configs/e/full_diffusion_adjusted.yaml`.
 The diffusion noise configurations are preserved from D. Original noise is an
 ablation: two blocks previously had zero loss without learning. E records this
 as `inactive_blocks`; it does not abort the experiment for this expected finding.
@@ -42,7 +42,7 @@ workspace has artifacts; use `--resume` to revisit those outputs.
 ## 2. Prepare the shared data once
 
 ```bash
-python scripts/prepare_pilot.py --config configs/prepare_full.yaml
+python scripts/prepare_pilot.py --config configs/datos/prepare_full.yaml
 ```
 
 Preparation downloads/tokenizes 200,000 unique official training stories and
@@ -108,7 +108,7 @@ The explicit extended preset allows 3,600 training seconds per model and reports
 against a 4,500-second total criterion. **This preset exceeds the course 20-minute
 budget** and uses separate `*_extended` output directories. It starts a separate
 experiment from scratch; it does not automatically continue course-budget weights.
-Budget values and seeds are in `configs/full_experiment.yaml`.
+Budget values and seeds are in `configs/e/full_experiment.yaml`.
 
 Before the main run, use calibration throughput to choose a suitable `max_steps`
 in each model config. The default 30,000 is a ceiling and LR scheduling horizon,
@@ -164,8 +164,8 @@ changing the scheduling horizon is deliberately rejected on resume.
 A standalone config can also use the normal entry point:
 
 ```bash
-python run.py --config configs/full_baseline.yaml
-python run.py --config configs/full_baseline.yaml --resume runs/full_baseline/last.pt
+python run.py --config configs/e/full_baseline.yaml
+python run.py --config configs/e/full_baseline.yaml --resume runs/full_baseline/last.pt
 ```
 
 Standalone outputs differ from suite outputs (`runs/full_baseline` versus
@@ -294,7 +294,7 @@ one full dataset pass, and each block receives about one-third of its batches.
 This is equal dataset exposure per model, not a complete pass per block. FP16
 skipped optimizer updates remain reported separately from data coverage.
 
-`configs/full_experiment.yaml` sets `budgets.dataset.epochs: 1`. Increase that value
+`configs/e/full_experiment.yaml` sets `budgets.dataset.epochs: 1`. Increase that value
 **before starting** for additional passes; changing it on resume is rejected since
 it changes the LR horizon. Add `--all-seeds` for the three configured training
 seeds. Outputs use the `_dataset` suffix, separate from course/extended runs.
@@ -315,7 +315,7 @@ python scripts/benchmark_batches.py
 
 This runs six calibrations sequentially: all three variants at microbatch 32,
 then all three at 48, using accumulation 1. Candidates are declared in
-`configs/batch_calibration.yaml`; training YAMLs and previous calibration outputs
+`configs/e/batch_calibration.yaml`; training YAMLs and previous calibration outputs
 are not modified. Each child process starts with a fresh CUDA context, so a failed
 or out-of-memory candidate does not contaminate the following measurements.
 Each run uses the regular calibration budget (42 update attempts / 240 seconds),
@@ -348,10 +348,10 @@ before starting full training. The benchmark does not change these settings.
 
 The full evaluator initially enabled FP16 autocast for generation. Probe D's
 sampler ran in FP32, so this introduced an unnecessary evaluation difference.
-`configs/evaluate_full.yaml` now uses `precision: fp32` and the separate output
+`configs/evaluacion/evaluate_full.yaml` now uses `precision: fp32` and the separate output
 root `runs/full_evaluation_fp32`. Training precision and checkpoints are unchanged;
-held-out loss evaluation already used FP32. Prior FP16 settings are retained in
-`configs/evaluate_full_fp16.yaml`, and existing evaluation artifacts are preserved.
+held-out loss evaluation already used FP32. The previous FP16 configuration was removed
+(it remains in git history); existing evaluation artifacts are preserved.
 
 ```bash
 python scripts/evaluate_full.py --budget dataset --quick
@@ -374,7 +374,7 @@ of precision effects or a comparison against D checkpoints.
 ## Reevaluate uploaded probe D checkpoints on E's reserved test
 
 ```bash
-python scripts/evaluate_full.py --config configs/evaluate_probe_d.yaml --quick
+python scripts/evaluate_full.py --config configs/evaluacion/evaluate_probe_d.yaml --quick
 ```
 
 This configuration reads the three original 12-layer checkpoints from

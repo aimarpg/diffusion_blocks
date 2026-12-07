@@ -89,7 +89,7 @@ python demo.py --list
 
 `ready` means the checkpoint file exists; `missing` means it must be downloaded
 with `scripts/download_models.py`, copied to the listed location, or its location
-must be updated in `configs/demo.yaml`.
+must be updated in `configs/app/demo.yaml`.
 
 | Name | Experiment | Model |
 | --- | --- | --- |
@@ -185,7 +185,7 @@ root. The checkpoint must contain this project's saved `config`, `model` and
 
 ## Settings and common problems
 
-`configs/demo.yaml` contains model paths and generation defaults. To use a copy
+`configs/app/demo.yaml` contains model paths and generation defaults. To use a copy
 of that file, pass `--config configs/my_demo.yaml`.
 
 The default demo matches the current evaluation: FP32, argmax decoding, eight
@@ -193,7 +193,7 @@ Euler steps per diffusion block, clamping and final-denoiser decoding. Each
 checkpoint keeps its own original or adjusted noise intervals.
 
 - **Checkpoint not found:** run `python demo.py --list`, then check the paths in
-  `configs/demo.yaml`.
+  `configs/app/demo.yaml`.
 - **Tokenizer missing or does not match:** restore the original local tokenizer
   folder. Its file hashes must match those recorded in the checkpoint.
 - **Prompt is too long:** shorten it or lower `--tokens`. The default demo limit

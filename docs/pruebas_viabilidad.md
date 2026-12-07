@@ -89,10 +89,9 @@ Pasa si cada pérdida de entrenamiento por bloque desciende al menos un 2 %, ade
 B solo demuestra memorización y C solo mide recursos en 42 pasos. D comprueba si el modelo **aprende a generalizar** con datos reales:
 
 ```bash
-python scripts/prepare_pilot.py --config configs/prepare_learn.yaml   # ~35 s, 50 000 + 500 historias
-python run.py --config configs/learn_baseline.yaml
-python run.py --config configs/learn_diffusion_noise_c.yaml
-python run.py --config configs/learn_diffusion_noise_shifted.yaml
+python scripts/prepare_pilot.py --config configs/datos/prepare_learn.yaml   # ~35 s, 50 000 + 500 historias
+python run.py --config configs/d/learn_baseline.yaml
+python run.py --config configs/d/learn_diffusion_noise_shifted.yaml
 ```
 
 Anchura SmolLM2 (576, 9 cabezas, 3 KV, MLP 1536, vocabulario 49152) para conservar el codebook y la geometría de ruido de C, pero 12 capas (tres bloques de cuatro). Secuencias de 256, batch 16, 3000 pasos (1000 por bloque), FP16, LR constante. Los 50 000 relatos dan ~11M tokens y 60 900 ventanas: los 3000 pasos no completan una época, así que nada se repite. Validación cada 300 pasos sobre 16 batches de historias distintas.
@@ -127,9 +126,9 @@ En Colab seleccionar T4 y ejecutar en la raíz de un checkout del repositorio:
 
 ```bash
 pip install -r requirements.txt
-python scripts/prepare_pilot.py --config configs/prepare_pilot.yaml
-python run.py --config configs/pilot_baseline.yaml
-python run.py --config configs/pilot_diffusion.yaml
+python scripts/prepare_pilot.py --config configs/datos/prepare_pilot.yaml
+python run.py --config configs/c/pilot_baseline.yaml
+python run.py --config configs/c/pilot_diffusion.yaml
 python scripts/compare_pilot.py \
   --baseline runs/prueba_c_baseline/report.json \
   --diffusion runs/prueba_c_diffusion/report.json
@@ -143,7 +142,7 @@ Los dos entrenamientos se ejecutan en **procesos separados** para liberar GPU y 
 
 La selección es el primer subconjunto único en orden del split: apropiada para perfilado, no necesariamente representativa de calidad. Los fragmentos nunca mezclan historias. El entrenamiento comprueba los hashes del cache y no descarga datos ni tokenizer.
 
-La primera preparación usa `main`; para reconstruir exactamente el mismo conjunto, copiar los SHAs del manifiesto a `dataset_revision` y `tokenizer_revision` de `configs/prepare_pilot.yaml`. Si el manifiesto ya existe, la preparación rechaza sobrescribirlo. Escoger otro `output` en config para otra selección. La preparación inicial y descargas se cronometran por separado del entrenamiento; quedan fuera de la regla 5/20 del pipeline con datos preparados.
+La primera preparación usa `main`; para reconstruir exactamente el mismo conjunto, copiar los SHAs del manifiesto a `dataset_revision` y `tokenizer_revision` de `configs/datos/prepare_pilot.yaml`. Si el manifiesto ya existe, la preparación rechaza sobrescribirlo. Escoger otro `output` en config para otra selección. La preparación inicial y descargas se cronometran por separado del entrenamiento; quedan fuera de la regla 5/20 del pipeline con datos preparados.
 
 ### Qué mide
 

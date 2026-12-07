@@ -146,7 +146,7 @@ def _choose_model(settings: dict, view: Terminal, default: str | None = None) ->
 def main(argv: list[str] | None = None) -> int:
     """Run one-shot or interactive generation, optionally appending JSONL results."""
     parser = argparse.ArgumentParser(description='Generate stories with saved D/E models. No training or downloads.')
-    parser.add_argument('--config', type=Path, default=Path('configs/demo.yaml'), help='Demo settings YAML.')
+    parser.add_argument('--config', type=Path, default=Path('configs/app/demo.yaml'), help='Demo settings YAML.')
     parser.add_argument('--list', action='store_true', help='List model names and checkpoint availability, then exit.')
     group = parser.add_mutually_exclusive_group()
     group.add_argument('--model', nargs='+', metavar='NAME', help='One or more aliases from --list; evaluated sequentially.')

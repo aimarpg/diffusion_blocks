@@ -19,7 +19,7 @@ from src.utils.seed import seed_temporal
 def demo_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[dict, dict]:
     """Create tiny baseline/diffusion checkpoints without training or dataset access."""
     cfg = yaml.safe_load(Path('configs/smoke.yaml').read_text())
-    settings = yaml.safe_load(Path('configs/demo.yaml').read_text())
+    settings = yaml.safe_load(Path('configs/app/demo.yaml').read_text())
     settings.update(device='cpu', default_model='diffusion', tokenizer_path='missing-tokenizer')
     settings['generation']['steps_per_block'] = cfg['modelo']['noise']['steps_per_block']
     settings['models'] = {}
@@ -95,7 +95,7 @@ def test_demo_trims_at_eos(demo_files: tuple[dict, dict], monkeypatch: pytest.Mo
 
 def test_demo_rejects_wrong_tokenizer(tmp_path: Path) -> None:
     """Reject a changed tokenizer file before loading or using it."""
-    cfg = yaml.safe_load(Path('configs/learn_baseline.yaml').read_text())
+    cfg = yaml.safe_load(Path('configs/d/learn_baseline.yaml').read_text())
     payload = b'original'
     metadata = {'vocab_size': cfg['modelo']['vocab_size'], 'eos_id': cfg['datos']['eos_id'],
                 'tokenizer_hashes': {'tokenizer.json': hashlib.sha256(payload).hexdigest()}}
