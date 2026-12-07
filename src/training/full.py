@@ -13,6 +13,7 @@ from typing import Any
 import torch
 
 from src.data.text import load_text
+from src.models.codebook import apply_codebook
 from src.models.factory import construir_modelo
 from src.training.probes import evaluate, loss_for
 from src.utils.seed import capturar_rng, fijar_seed, generador_datos, restaurar_rng
@@ -133,7 +134,11 @@ def run_full(cfg: dict, resume: Path | None = None, stop_after: int | None = Non
     steps_per_epoch = math.ceil(math.ceil(len(train.dataset) / cfg['datos']['batch_size']) / tcfg['gradient_accumulation_steps'])
     target_steps = steps_per_epoch * epochs if epochs is not None else tcfg['max_steps']
     print(f'Training windows={len(train.dataset)}; target updates={target_steps}; epochs={epochs}', flush=True)
-    model = construir_modelo(cfg).to(device)
+    model = construir_modelo(cfg)
+    codebook = apply_codebook(model, cfg, metadata)
+    if codebook:
+        print(f"Codebook externo {codebook['path']} sha256={codebook['sha256'][:12]} normalize={codebook['normalize']}", flush=True)
+    model = model.to(device)
     groups = [list(block.parameters()) for block in model.blocks] if model.diffusion else [[p for p in model.parameters() if p.requires_grad]]
     optimizers = [torch.optim.AdamW(params, lr=tcfg['learning_rate'], betas=tuple(tcfg['betas']), weight_decay=tcfg['weight_decay']) for params in groups]
     scaler = torch.amp.GradScaler('cuda', init_scale=tcfg['initial_loss_scale'], enabled=tcfg['precision'] == 'fp16')

@@ -14,6 +14,7 @@ from torch.nn import functional as F
 from torch.utils.data import DataLoader
 
 from src.data.text import load_text
+from src.models.codebook import apply_codebook
 from src.models.language import LanguageModel
 from src.models.factory import construir_modelo
 from src.utils.seed import fijar_seed, seed_temporal
@@ -100,7 +101,9 @@ def run_probe(cfg: dict) -> dict:
         torch.set_num_threads(tcfg['cpu_threads'])
         run = abrir_run(cfg)
         train, validation, tokenizer, metadata = load_text(cfg)
-        model = construir_modelo(cfg).to(device)
+        model = construir_modelo(cfg)
+        codebook = apply_codebook(model, cfg, metadata)
+        model = model.to(device)
         groups = [list(block.parameters()) for block in model.blocks] if model.diffusion else [[p for p in model.parameters() if p.requires_grad]]
         optimizers = [torch.optim.AdamW(params, lr=tcfg['learning_rate'], weight_decay=tcfg['weight_decay'], betas=tuple(tcfg['betas'])) for params in groups]
         scaler = (torch.amp.GradScaler('cuda', enabled=tcfg['precision'] == 'fp16')
@@ -238,6 +241,7 @@ def run_probe(cfg: dict) -> dict:
             'method': cfg['modelo']['method'],
             'config': cfg,
             'data': metadata,
+            'codebook': codebook,
             'environment': {
                 'torch': str(torch.__version__),
                 'cuda': torch.version.cuda,

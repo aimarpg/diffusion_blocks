@@ -175,6 +175,23 @@ class LanguageModel(nn.Module):
         out = scale * sd / (scale.square() + sd ** 2).sqrt()
         return skip * noisy + out * output
 
+    def denoise_next(self, tokens: Tensor, noisy: Tensor, sigma: Tensor, block: int) -> Tensor:
+        """Denoising solo de la posición siguiente a tokens; equivale a denoise(...)[:, -1:].
+
+        Las posiciones ruidosas pasadas no influyen en la objetivo (solo ve el pasado limpio
+        y a sí misma), así que se omiten. noisy tiene forma [batch, 1, hidden].
+        """
+        length = tokens.size(1)
+        sd = self.cfg['noise']['sigma_data']
+        scale = sigma[:, None, None]
+        x = torch.cat((self.embedding(tokens), noisy / (scale.square() + sd ** 2).sqrt()), dim=1)
+        mask = torch.ones(length + 1, length + 1, dtype=torch.bool, device=tokens.device).tril()
+        positions = torch.arange(length + 1, device=tokens.device)
+        output = self.blocks[block](x, mask, positions, sigma)[:, length:]
+        skip = sd ** 2 / (scale.square() + sd ** 2)
+        out = scale * sd / (scale.square() + sd ** 2).sqrt()
+        return skip * noisy + out * output
+
     def forward(self, tokens: Tensor, block: int | None = None, sigma: Tensor | None = None, noise: Tensor | None = None) -> Tensor:
         """Devuelve logits [batch, longitud, vocabulario]; diffusion recupera tokens actuales."""
         if not self.diffusion:
@@ -199,25 +216,37 @@ class LanguageModel(nn.Module):
         return self.embedding(F.linear(prediction, self.embedding.weight).argmax(-1))
 
     @torch.no_grad()
-    def generate(self, prompt: Tensor, count: int) -> Tensor:
-        """Genera autoregresivamente; diffusion integra desde ruido por todos los bloques."""
+    def generate(self, prompt: Tensor, count: int, temperature: float = 0.0) -> Tensor:
+        """Genera autoregresivamente; diffusion integra desde ruido por todos los bloques.
+
+        temperature solo aplica al baseline: 0 es argmax y >0 muestrea de softmax(logits/T).
+        En diffusion la aleatoriedad procede del ruido inicial.
+        """
+        if temperature < 0 or (self.diffusion and temperature > 0):
+            raise ValueError('temperature >= 0 y solo para baseline')
         self.eval()
         tokens = prompt.clone()
         for _ in range(count):
             if not self.diffusion:
-                next_token = self(tokens)[:, -1].argmax(-1)
+                # Solo hace falta proyectar al vocabulario la última posición.
+                hidden = self.blocks[0](self.embedding(tokens), attention_mask(tokens.size(1), False, tokens.device), torch.arange(tokens.size(1), device=tokens.device), None)
+                logits = F.linear(hidden[:, -1], self.embedding.weight)
+                if temperature > 0:
+                    next_token = torch.multinomial(F.softmax(logits.float() / temperature, dim=-1), 1)[:, 0]
+                else:
+                    next_token = logits.argmax(-1)
             else:
-                candidate = torch.cat((tokens, torch.zeros_like(tokens[:, :1])), dim=1)
-                # La posición objetivo solo puede ver el pasado limpio; el placeholder no es visible.
-                noisy = torch.randn(candidate.size(0), candidate.size(1), self.cfg['hidden_size'], device=tokens.device) * self.boundaries[0]
+                # Se muestrea el ruido de todas las posiciones para conservar el consumo de RNG
+                # histórico, pero solo la objetivo (la última) afecta al resultado.
+                noisy = torch.randn(tokens.size(0), tokens.size(1) + 1, self.cfg['hidden_size'], device=tokens.device)[:, -1:] * self.boundaries[0]
                 for block in range(len(self.blocks)):
                     steps = torch.linspace(float(self.boundaries[block]), float(self.boundaries[block + 1]), self.cfg['noise']['steps_per_block'] + 1, device=tokens.device)
                     for current, following in zip(steps[:-1], steps[1:]):
-                        sigma = current.expand(candidate.size(0))
-                        prediction = self._clamp(self.denoise(candidate, noisy, sigma, block))
+                        sigma = current.expand(tokens.size(0))
+                        prediction = self._clamp(self.denoise_next(tokens, noisy, sigma, block))
                         noisy = noisy + (following - current) * (noisy - prediction) / current
                 # Paso final hasta sigma=0 (EDM): se decodifica la predicción, no el ruido residual de sigma_min.
-                final = self.denoise(candidate, noisy, self.boundaries[-1].expand(candidate.size(0)), len(self.blocks) - 1)
+                final = self.denoise_next(tokens, noisy, self.boundaries[-1].expand(tokens.size(0)), len(self.blocks) - 1)
                 logits = F.linear(final[:, -1], self.embedding.weight) / self.cfg['noise']['logit_temperature']
                 next_token = logits.argmax(-1)
             tokens = torch.cat((tokens, next_token[:, None]), dim=1)
