@@ -214,3 +214,98 @@ def test_external_test_cache_validation(tmp_path: Path, change: str) -> None:
     else:
         with pytest.raises(ValueError):
             validate_external_test_cache(metadata, evaluation, tmp_path)
+
+
+def _sequential_cfg(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict:
+    """Diffusion de una época sobre la fixture, sin límite de tiempo."""
+    cfg = yaml.safe_load(Path('configs/e/full_epoch_smoke.yaml').read_text())
+    shutil.copy(Path(cfg['datos']['path']), tmp_path / 'stories.jsonl')
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr('src.training.full.abrir_run', lambda cfg: None)
+    cfg['datos']['path'] = 'stories.jsonl'
+    cfg['modelo']['method'] = 'diffusion'
+    cfg['entrenamiento']['max_train_seconds'] = None
+    cfg['presupuesto']['total_seconds'] = None
+    return cfg
+
+
+def _record_blocks(monkeypatch: pytest.MonkeyPatch) -> dict[int, list[int]]:
+    """Ventanas (en orden) con las que se entrena cada bloque."""
+    import src.training.full as full
+    seen: dict[int, list[int]] = {}
+    pending: list[list[int]] = []
+    original_take, original_loss = full.take_update, full.loss_for
+
+    def take(stream, accumulation, epoch_mode, materialize=True):
+        start = stream.position if stream.position < len(stream.order) else 0
+        result = original_take(stream, accumulation, epoch_mode, materialize)
+        if materialize:
+            pending.append(stream.order[start:stream.position].tolist())
+        return result
+
+    def loss(model, tokens, valid, block, cfg, sigma=None):
+        if pending:
+            seen.setdefault(block, []).extend(pending.pop(0))
+        return original_loss(model, tokens, valid, block, cfg, sigma)
+
+    monkeypatch.setattr(full, 'take_update', take)
+    monkeypatch.setattr(full, 'loss_for', loss)
+    return seen
+
+
+def test_sequential_split_matches_interleaved_assignment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Por fases con 1/3: cada bloque recibe exactamente los mismos datos y en el mismo orden que intercalado."""
+    cfg = _sequential_cfg(tmp_path, monkeypatch)
+    seen = _record_blocks(monkeypatch)
+    cfg['salida']['directory'] = 'interleaved'
+    interleaved = run_full(cfg)
+    expected = {block: list(ids) for block, ids in seen.items()}
+    seen.clear()
+    cfg['entrenamiento'].update(block_schedule='sequential', block_data='split')
+    cfg['salida']['directory'] = 'sequential'
+    report = run_full(cfg)
+    assert seen == expected
+    assert sorted(i for ids in seen.values() for i in ids) == list(range(report['training_windows']))
+    assert report['updates_per_block'] == interleaved['updates_per_block']
+    assert report['epochs_completed'] == [1.0, 1.0, 1.0] and report['completed_steps']
+    blocks = [json.loads(line)['block'] for line in Path('sequential/steps.jsonl').read_text().splitlines()]
+    assert blocks == sorted(blocks)
+    assert {'loss', 'loss_sigma_max', 'loss_block_2'} <= set(report['validation'])
+    best = torch.load('sequential/best.pt', weights_only=True)
+    assert set(best['model']) == set(torch.load('sequential/last.pt', weights_only=True)['model'])
+
+
+def test_sequential_full_epoch_per_block_and_resume(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Época completa por bloque: todos ven todas las ventanas; interrumpir en la fase 1 reanuda exacto."""
+    cfg = _sequential_cfg(tmp_path, monkeypatch)
+    cfg['entrenamiento'].update(block_schedule='sequential', block_data='full')
+    seen = _record_blocks(monkeypatch)
+    cfg['salida']['directory'] = 'uninterrupted'
+    report = run_full(cfg)
+    order = seen[0]
+    assert sorted(order) == list(range(report['training_windows']))
+    assert seen[1] == order and seen[2] == order
+    assert len(set(report['updates_per_block'])) == 1
+    assert report['target_steps'] == 3 * report['updates_per_block'][0]
+    expected = torch.load('uninterrupted/last.pt', weights_only=True)
+    cfg['salida']['directory'] = 'resumed'
+    interrupted = run_full(cfg, stop_after=report['updates_per_block'][0] + 1)
+    assert interrupted['validation'] is None and not interrupted['completed_steps']
+    run_full(cfg, resume=Path('resumed/last.pt'))
+    actual = torch.load('resumed/last.pt', weights_only=True)
+    assert actual['updates'] == expected['updates']
+    for name, value in expected['model'].items():
+        assert torch.equal(value, actual['model'][name]), name
+    for name, value in torch.load('uninterrupted/best.pt', weights_only=True)['model'].items():
+        assert torch.equal(value, torch.load('resumed/best.pt', weights_only=True)['model'][name]), name
+
+
+def test_block_plan_rejects_invalid_combinations() -> None:
+    """Época completa por bloque solo existe en modo secuencial; baseline no tiene bloques."""
+    from src.training.full import block_plan
+    with pytest.raises(ValueError):
+        block_plan({'block_schedule': 'interleaved', 'block_data': 'full', 'max_steps': 6}, 3, 4, 1)
+    with pytest.raises(ValueError):
+        block_plan({'block_schedule': 'sequential', 'block_data': 'split', 'max_steps': 6}, 1, 4, 1)
+    plan = block_plan({'block_schedule': 'sequential', 'block_data': 'full', 'max_steps': 6}, 3, 4, 2)
+    assert plan['data_updates'] == 8 and plan['total_updates'] == 24 and plan['lr_horizon'] == 8

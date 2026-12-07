@@ -410,3 +410,44 @@ versus E CE 1.83563 (perplexity 6.269). Original-noise `loss_sigma_max` is
 continuations completed, and all 32 project tests pass. Generated text still
 requires human assessment. Timing values are descriptive: evaluations ran
 separately, and tests briefly shared the GPU during D evaluation.
+
+## Train diffusion blocks one at a time
+
+The blocks share nothing trainable, so they can be trained in phases: block 0 over
+its data, then block 1, then block 2. Only the active block and its AdamW state stay
+on the GPU; the finished blocks wait on the CPU. Two keys under `entrenamiento`
+control it (missing keys mean the original behaviour, so old checkpoints still resume):
+
+| `block_schedule` | `block_data` | Data per block | Updates |
+|---|---|---|---|
+| `interleaved` (default) | `split` (default) | update k goes to block k % 3: a different third each | as before |
+| `sequential` | `split` | exactly the same updates, in the same order, as `interleaved` | same total |
+| `sequential` | `full` | every block walks the whole epoch in the same order | 3× |
+
+```bash
+python scripts/train_full.py --config configs/e/full_sequential.yaml --phase verify
+python scripts/train_full.py --config configs/e/full_sequential.yaml --phase train --budget dataset
+python scripts/train_full.py --config configs/e/full_sequential.yaml --phase train --budget dataset --resume
+```
+
+`configs/e/full_sequential.yaml` runs `configs/e/full_diffusion_sequential_split.yaml` and
+`configs/e/full_diffusion_sequential_full.yaml` (the adjusted diffusion plus these keys).
+Add the same `modelo.codebook` block as in the interleaved run when using an external
+or stage-1 codebook.
+
+- Each phase replays the data stream from the start; with `split` the updates that
+  belong to other blocks are skipped without loading them.
+- A time limit (`max_train_seconds`) is split equally between phases.
+- Each phase ends with a validation of its block. Periodic validations during a phase
+  only evaluate the active block (`loss_block_b`). `best.pt` joins, for every block,
+  the weights with its lowest `loss_block_b`; `last.pt` keeps the final weights of
+  all three. The full validation (all blocks and `loss_sigma_max`) runs at the end.
+- `report.json` adds `block_schedule`, `block_data`, the epochs walked by each phase
+  and `training_peak_allocated_bytes` (peak before the final validation).
+
+Measured on an RTX 2070 (adjusted diffusion, 30 layers, sequence 256, batch 8, FP16,
+10 updates per block): peak allocated memory 4.57 GB interleaved versus 3.62 GB
+sequential (−21 %), with the same throughput (8.5k tokens/s). The saving is the
+optimizer state and weights of the two idle blocks. The vocabulary logits and the
+2L-long denoiser input are the same in both modes, which is why the peak does not
+drop to one third.
