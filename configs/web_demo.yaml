@@ -1,0 +1,20 @@
+demo_config: configs/demo.yaml
+host: 127.0.0.1
+port: 8000
+max_panels: 3
+max_prompt_chars: 4096
+preferred_models: [e-baseline, e-adjusted]
+tokenizer_files:
+  - tokenizer.json
+  - tokenizer_config.json
+  - special_tokens_map.json
+  - vocab.json
+  - merges.txt
+evidence_dir: reports/model_comparison
+extra_models:
+  full-baseline:
+    group: Full TinyStories
+    label: Trainable-embedding baseline
+    description: '30 layers, 1,799,248 training stories, trainable embeddings'
+    checkpoint: runs/full_baseline_tinystories_all_trainable_embeddings/best.pt
+    tokenizer_path: data/tinystories_all_tokens/tokenizer
