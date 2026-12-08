@@ -7,7 +7,6 @@ Adaptación experimental de **Shing, Koyama y Akiba, DiffusionBlocks: Block-wise
 - [Configuración oficial SmolLM2-135M](https://huggingface.co/HuggingFaceTB/SmolLM2-135M/blob/main/config.json)
 - [W&B](https://wandb.ai/trabajo-integrado/diffusion-blocks)
 - Autoría: Aimar Pagonabarraga Gallastegui, Jaime Etxebarria Ugarte.
-- Guía del código y del flujo de trabajo: [docs/guia_del_repo.md](docs/guia_del_repo.md).
 
 ## Resultados
 
