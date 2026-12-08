@@ -1,0 +1,2 @@
+train_config: configs/f/codebook_small_ar_train.yaml
+output: data/codebooks/small_ar_tinystories_third.pt

@@ -1,4 +1,4 @@
-# D con codebook externo SmolLM2-135M; resto idéntico a configs/d/learn_diffusion_noise_shifted.yaml para comparar.
+# D con codebook externo SmolLM2-135M; resto idéntico a configs/d/learn_diffusion_adjusted.yaml para comparar.
 experimento:
   nombre: prueba_d_diffusion_smollm2
   prueba: D

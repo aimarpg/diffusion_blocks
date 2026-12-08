@@ -1,4 +1,4 @@
-# D con codebook propio (AR 4 capas, configs/d/codebook_small_ar.yaml); resto idéntico a configs/d/learn_diffusion_noise_shifted.yaml para comparar.
+# D con codebook propio (AR 4 capas, configs/d/codebook_small_ar.yaml); resto idéntico a configs/d/learn_diffusion_adjusted.yaml para comparar.
 experimento:
   nombre: prueba_d_diffusion_small_ar
   prueba: D

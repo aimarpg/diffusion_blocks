@@ -1,6 +1,6 @@
 # Benchmark de generación sobre TinyStories completo (scripts/benchmark_generation.py).
 # Mismos prompts, juez, MAUVE y sampler que benchmark_generation_d.yaml; cambian modelos y test.
-# El test sale de data/tinystories_all_tokens (configs/prepare_tinystories_all.yaml): no es el de D.
+# El test sale de data/tinystories_all_tokens (configs/datos/prepare_f_all.yaml): no es el de D.
 # Claves de cada grupo: épocas de datos vistas por cada parámetro -> checkpoint.
 # Baseline: pasos 22806/45612/68100 de 68418 (best ≈ 1 época). Diffusion secuencial: cada milestone
 # guarda los tres bloques a 1/3 y 2/3 de su fase; split da 1/3 de época a cada bloque.

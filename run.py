@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Entrada única: --smoke (A), --config configs/overfit.yaml (B), configs/c|d/*.yaml (C/D) o configs/e/*.yaml (E)."""
+"""Entrada única: --smoke (A), --config configs/overfit.yaml (B), configs/c|d/*.yaml (C/D) o configs/e/*.yaml (E) o configs/f/*.yaml (F)."""
 from __future__ import annotations
 
 import argparse

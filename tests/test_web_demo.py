@@ -91,7 +91,7 @@ def test_serializes_generation_across_requests(client: TestClient) -> None:
 
 def test_page_and_saved_reports() -> None:
     """The evidence and frontend are available without any registered models."""
-    settings, web = serve.load_config(Path('configs/web_demo.yaml'))
+    settings, web = serve.load_config(Path('configs/app/web_demo.yaml'))
     settings['models'] = {}
     app = serve.create_app(settings, web)
     with TestClient(app) as client:
@@ -107,7 +107,7 @@ def test_page_and_saved_reports() -> None:
 
 def test_release_catalogue_lists_only_complete_v2_checkpoints() -> None:
     """The picker serves the selected v2 entries and retains their tokenizer source."""
-    settings, web = serve.load_config(Path('configs/web_demo.yaml'))
+    settings, web = serve.load_config(Path('configs/app/web_demo.yaml'))
     with TestClient(serve.create_app(settings, web)) as client:
         models = client.get('/api/models').json()['models']
     assert len(models) == 12

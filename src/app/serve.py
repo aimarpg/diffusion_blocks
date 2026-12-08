@@ -126,7 +126,7 @@ def create_app(settings: dict, web: dict) -> FastAPI:
 def main(argv: list[str] | None = None) -> int:
     """Run a single local inference server from the project root."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--config', type=Path, default=Path('configs/web_demo.yaml'))
+    parser.add_argument('--config', type=Path, default=Path('configs/app/web_demo.yaml'))
     parser.add_argument('--device', choices=('auto', 'cpu', 'cuda'))
     parser.add_argument('--port', type=int)
     args = parser.parse_args(argv)

@@ -1,4 +1,4 @@
-experiment_config: configs/e/full_experiment.yaml
+experiment_config: configs/e/suite.yaml
 output: runs/batch_calibration
 profiles:
   batch32:

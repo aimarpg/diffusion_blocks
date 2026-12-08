@@ -20,11 +20,11 @@ from src.training.full import run_full
 @pytest.mark.parametrize('precision', ['fp32', 'fp16'])
 def test_resume_matches_uninterrupted(method: str, precision: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Interrumpir a mitad de ronda reproduce pesos, optimizadores, RNG y próxima época."""
-    cfg = yaml.safe_load(Path('configs/e/full_smoke.yaml').read_text())
+    cfg = yaml.safe_load(Path('configs/e/smoke.yaml').read_text())
     if precision == 'fp16':
         if not torch.cuda.is_available():
             pytest.skip('FP16 resume requiere CUDA')
-        gpu = yaml.safe_load(Path('configs/e/full_baseline.yaml').read_text())
+        gpu = yaml.safe_load(Path('configs/e/baseline.yaml').read_text())
         cfg['entrenamiento'].update({key: gpu['entrenamiento'][key] for key in ('device', 'precision')})
     fixture = Path(cfg['datos']['path'])
     shutil.copy(fixture, tmp_path / 'stories.jsonl')
@@ -65,9 +65,9 @@ def test_resume_matches_uninterrupted(method: str, precision: str, tmp_path: Pat
 def test_reserved_cache_and_evaluation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
                                        story_limit: int | None, expected_train: int) -> None:
     """La preparación reserva test de validation y el evaluador exporta resultados ciegos."""
-    from scripts.prepare_pilot import prepare
+    from scripts.prepare_data import prepare
     from scripts.evaluate_full import run_evaluation
-    fixture_cfg = yaml.safe_load(Path('configs/e/full_smoke.yaml').read_text())
+    fixture_cfg = yaml.safe_load(Path('configs/e/smoke.yaml').read_text())
     rows = [json.loads(line) for line in Path(fixture_cfg['datos']['path']).read_text().splitlines()]
     rows.append(next(row for row in rows if row['split'] == 'train'))
     tokenizer = ByteTokenizer()
@@ -144,7 +144,7 @@ def test_reserved_cache_and_evaluation(tmp_path: Path, monkeypatch: pytest.Monke
 
 def test_missing_cache_leaves_output_available(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Un arranque sin manifiesto puede repetirse una vez preparada la caché."""
-    cfg = yaml.safe_load(Path('configs/e/full_smoke.yaml').read_text())
+    cfg = yaml.safe_load(Path('configs/e/smoke.yaml').read_text())
     cfg['datos'].update(source='cache', path='missing_cache')
     cfg['salida']['directory'] = 'fresh_run'
     monkeypatch.chdir(tmp_path)
@@ -156,7 +156,7 @@ def test_missing_cache_leaves_output_available(tmp_path: Path, monkeypatch: pyte
 @pytest.mark.parametrize('method', ['baseline', 'diffusion'])
 def test_accumulation_matches_effective_batch(method: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Acumular microbatches con padding equivale a una actualización del batch completo."""
-    cfg = yaml.safe_load(Path('configs/e/full_smoke.yaml').read_text())
+    cfg = yaml.safe_load(Path('configs/e/smoke.yaml').read_text())
     shutil.copy(Path(cfg['datos']['path']), tmp_path / 'stories.jsonl')
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr('src.training.full.abrir_run', lambda cfg: None)
@@ -191,7 +191,7 @@ def test_accumulation_matches_effective_batch(method: str, tmp_path: Path, monke
 def test_dataset_epoch_covers_every_window_once(method: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Una época termina sin repetir ventanas ni omitir el último batch parcial; resume coincide."""
     from src.training.full import BatchStream
-    cfg = yaml.safe_load(Path('configs/e/full_epoch_smoke.yaml').read_text())
+    cfg = yaml.safe_load(Path('configs/e/smoke_epoch.yaml').read_text())
     shutil.copy(Path(cfg['datos']['path']), tmp_path / 'stories.jsonl')
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr('src.training.full.abrir_run', lambda cfg: None)
@@ -228,7 +228,7 @@ def test_intermediate_checkpoints_survive_resume(tmp_path: Path, monkeypatch: py
     """Guarda dos estados para evaluación a lo largo de la época, también al reanudar."""
     from src.models.factory import construir_modelo
 
-    cfg = yaml.safe_load(Path('configs/e/full_epoch_smoke.yaml').read_text())
+    cfg = yaml.safe_load(Path('configs/e/smoke_epoch.yaml').read_text())
     shutil.copy(Path(cfg['datos']['path']), tmp_path / 'stories.jsonl')
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr('src.training.full.abrir_run', lambda cfg: None)
@@ -292,7 +292,7 @@ def test_external_test_cache_validation(tmp_path: Path, change: str, linewise_tr
 
 def _sequential_cfg(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict:
     """Diffusion de una época sobre la fixture, sin límite de tiempo."""
-    cfg = yaml.safe_load(Path('configs/e/full_epoch_smoke.yaml').read_text())
+    cfg = yaml.safe_load(Path('configs/e/smoke_epoch.yaml').read_text())
     shutil.copy(Path(cfg['datos']['path']), tmp_path / 'stories.jsonl')
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr('src.training.full.abrir_run', lambda cfg: None)

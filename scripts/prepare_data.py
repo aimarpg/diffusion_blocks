@@ -84,7 +84,7 @@ def prepare(cfg: dict) -> None:
 def main() -> None:
     """Lee configuración de preparación y genera el cache una única vez."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--config', type=Path, default=Path('configs/datos/prepare_pilot.yaml'))
+    parser.add_argument('--config', type=Path, default=Path('configs/datos/prepare_c_256.yaml'))
     args = parser.parse_args()
     prepare(yaml.safe_load(args.config.read_text()))
 

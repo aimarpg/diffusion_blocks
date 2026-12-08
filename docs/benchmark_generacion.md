@@ -1,7 +1,7 @@
 # Benchmark de generación
 
 Compara la calidad del texto generado por baseline y diffusion con los mismos prompts del test
-reservado (historias 2000-4000 de la validation oficial; `data/full_tokens`, ver `configs/datos/prepare_full.yaml`).
+reservado (historias 2000-4000 de la validation oficial; `data/full_tokens`, ver `configs/datos/prepare_e_200k.yaml`).
 La continuación humana de cada historia es la referencia.
 
 ```bash
@@ -13,11 +13,11 @@ python scripts/benchmark_generation.py --config configs/evaluacion/benchmark_gen
 ### Modelos sobre TinyStories completo (E) y sus checkpoints intermedios
 
 ```bash
-python scripts/prepare_pilot.py --config configs/prepare_tinystories_all.yaml   # caché idéntica a la del entrenamiento
-python scripts/benchmark_generation.py --config configs/evaluacion/benchmark_generation_e.yaml   # ~6 h en RTX 2070
+python scripts/prepare_data.py --config configs/datos/prepare_f_all.yaml   # caché idéntica a la del entrenamiento
+python scripts/benchmark_generation.py --config configs/evaluacion/benchmark_generation_f.yaml   # ~6 h en RTX 2070
 ```
 
-`configs/evaluacion/benchmark_generation_e.yaml` evalúa el baseline con embeddings entrenables y los dos
+`configs/evaluacion/benchmark_generation_f.yaml` evalúa el baseline con embeddings entrenables y los dos
 diffusion secuenciales (full y split) en sus checkpoints intermedios. Cada grupo asocia
 *épocas de datos vistas por cada parámetro* → checkpoint. Diffusion se compara de forma pareada con el
 baseline de sus mismas épocas (split al final ↔ baseline a 1/3 ↔ full en el milestone 01).
