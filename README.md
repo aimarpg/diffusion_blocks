@@ -14,15 +14,15 @@ Adaptación experimental de **Shing, Koyama y Akiba, DiffusionBlocks: Block-wise
 Experimento F, al final del entrenamiento: 500 prompts del test reservado, juez GPT-2 Large.
 Detalle en [reports/generation_benchmark_e](reports/generation_benchmark_e/summary.md).
 
-| Variante | Gen PPL (IC 95%) | MAUVE |
-|---|---:|---:|
-| Baseline greedy | 4,35 (4,30–4,41) | 0,924 |
-| Baseline T=0,70 | 5,96 (5,85–6,07) | 0,948 |
-| Baseline T=0,85 | 8,35 (8,11–8,62) | 0,959 |
-| Baseline T=1,00 | 19,36 (18,26–20,50) | 0,955 |
-| Diffusion split | 5,79 (5,70–5,89) | 0,954 |
-| Diffusion full | 5,41 (5,33–5,50) | 0,941 |
-| Humano (referencia) | 7,54 (7,40–7,69) | – |
+| Variante            | Gen PPL (IC 95%) | MAUVE |
+| ------------------- | :--------------: | :---: |
+| Baseline greedy     |       4,35       | 0,924 |
+| Baseline T=0,70     |       5,96       | 0,948 |
+| Baseline T=0,85     |       8,35       | 0,959 |
+| Baseline T=1,00     |      19,36       | 0,955 |
+| Diffusion split     |       5,79       | 0,954 |
+| Diffusion full      |       5,41       | 0,941 |
+| Humano (referencia) |       7,54       |   –   |
 
 ## Instalación
 
@@ -38,8 +38,7 @@ En Mac Intel, para A/B y tests, usar `pip install -r requirements-macos-intel.tx
 
 ## Datos
 
-A (smoke) no necesita descargas: usa historias de prueba incluidas en el repo. Para
-el resto, preparar una vez la caché tokenizada de TinyStories y el tokenizer:
+A (smoke) no necesita descargas, usa historias de prueba incluidas en el repo. Para el resto, preparar una vez la caché tokenizada de TinyStories y el tokenizer:
 
 ```bash
 # Pequeño: 50k historias, para D (~35 s)
@@ -50,8 +49,6 @@ python scripts/prepare_data.py --config configs/datos/prepare_f_all.yaml
 ```
 
 E usa su propio subconjunto de 200k historias (`configs/datos/prepare_e_200k.yaml`).
-Dataset y tokenizer están fijados a un commit de Hugging Face y cada caché guarda
-sus hashes en `manifest.json`.
 
 ## Ejecución
 
