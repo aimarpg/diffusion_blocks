@@ -9,6 +9,21 @@ Adaptación experimental de **Shing, Koyama y Akiba, DiffusionBlocks: Block-wise
 - Autoría: Aimar Pagonabarraga Gallastegui, Jaime Etxebarria Ugarte.
 - Guía del código y del flujo de trabajo: [docs/guia_del_repo.md](docs/guia_del_repo.md).
 
+## Resultados
+
+Experimento F, al final del entrenamiento: 500 prompts del test reservado, juez GPT-2 Large.
+Detalle en [reports/generation_benchmark_e](reports/generation_benchmark_e/summary.md).
+
+| Variante | Gen PPL (IC 95%) | MAUVE |
+|---|---:|---:|
+| Baseline greedy | 4,35 (4,30–4,41) | 0,924 |
+| Baseline T=0,70 | 5,96 (5,85–6,07) | 0,948 |
+| Baseline T=0,85 | 8,35 (8,11–8,62) | 0,959 |
+| Baseline T=1,00 | 19,36 (18,26–20,50) | 0,955 |
+| Diffusion split | 5,79 (5,70–5,89) | 0,954 |
+| Diffusion full | 5,41 (5,33–5,50) | 0,941 |
+| Humano (referencia) | 7,54 (7,40–7,69) | – |
+
 ## Instalación
 
 Python 3.11 recomendado. Desde la raíz del repositorio:
