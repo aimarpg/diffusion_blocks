@@ -103,3 +103,64 @@ def test_page_and_saved_reports() -> None:
     assert len(evidence['metrics']) == 6
     assert {row['metric'] for row in evidence['metrics']} == {'next_token_ce', 'loss_sigma_max'}
     assert all(len(row['sha256']) == 64 for row in evidence['metrics'])
+
+
+def test_release_catalogue_lists_only_complete_v2_checkpoints() -> None:
+    """The picker serves the selected v2 entries and retains their tokenizer source."""
+    settings, web = serve.load_config(Path('configs/web_demo.yaml'))
+    with TestClient(serve.create_app(settings, web)) as client:
+        models = client.get('/api/models').json()['models']
+    assert len(models) == 12
+    assert all(model['available'] for model in models)
+    assert {model['release'] for model in models} == {'models-v2'}
+    assert {model['group'] for model in models} == {
+        'Autoregressive baseline', 'Diffusion with all stories per block',
+        'Diffusion with stories split across blocks',
+    }
+    baseline_labels = {model['id']: model['label'] for model in models
+                       if model['group'] == 'Autoregressive baseline'}
+    assert baseline_labels == {
+        'full-baseline': 'Baseline · Best validation',
+        'baseline--checkpoint_step_022806': 'Baseline · Milestone 1',
+        'baseline--checkpoint_step_045612': 'Baseline · Milestone 2',
+        'baseline--last': 'Baseline · End of training',
+    }
+    assert all('block_' not in model['id'] and '.pt' not in model['label'] for model in models)
+    assert len(settings['models']['diffusion-full--best']['release']['tokenizer_assets']) == 5
+
+
+def test_release_downloads_only_selected_checkpoint_and_reuses_it(
+    demo_files: tuple[dict, dict], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The catalogue is cheap and generation fetches missing files only once."""
+    from hashlib import sha256
+    from io import BytesIO
+
+    _, settings = demo_files
+    data = Path('baseline.pt').read_bytes()
+    Path('baseline.pt').unlink()
+    settings['models']['baseline']['release'] = {
+        'tag': 'models-v2', 'base_url': 'https://example.test/models-v2',
+        'asset': {'name': 'baseline.pt', 'size_bytes': len(data), 'sha256': sha256(data).hexdigest()},
+        'tokenizer_assets': [],
+    }
+    downloads = []
+
+    def fetch(url: str, *, timeout: int) -> BytesIO:
+        downloads.append(url)
+        return BytesIO(b'x' * len(data) if len(downloads) == 1 else data)
+
+    monkeypatch.setattr('scripts.download_models.urlopen', fetch)
+    web = {'max_panels': 3, 'release_cache': 'release-cache'}
+    with TestClient(serve.create_app(settings, web)) as client:
+        first = client.get('/api/models').json()['models'][0]
+        assert first['available'] and not first['ready']
+        assert downloads == []
+        request = dict(model_id='baseline', prompt='Once', seed=456, max_new_tokens=4)
+        assert client.post('/api/generate', json=request).status_code == 503
+        assert not list(Path('release-cache').rglob('*.part'))
+        assert not client.get('/api/models').json()['models'][0]['ready']
+        assert client.post('/api/generate', json=request).status_code == 200
+        assert client.get('/api/models').json()['models'][0]['ready']
+        assert client.post('/api/generate', json=request).status_code == 200
+    assert downloads == ['https://example.test/models-v2/baseline.pt'] * 2

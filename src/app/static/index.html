@@ -3,9 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
   <title>Checkpoint Lab · TinyStories</title>
-  <link rel="stylesheet" href="/static/styles.css">
-  <script type="module" src="/static/compare.js"></script>
+  <link rel="stylesheet" href="/static/styles.css?v=7">
+  <script type="module" src="/static/compare.js?v=4"></script>
 </head>
 <body>
   <header class="masthead">
@@ -23,7 +24,8 @@
       <form id="composer" class="surface">
         <fieldset id="controls" disabled>
           <label for="prompt">Story opening</label>
-          <textarea id="prompt" rows="3" placeholder="One day, Lily found a shiny key in the garden." required></textarea>
+          <textarea id="prompt" rows="3" placeholder="One day, Lily found a shiny key in the garden." aria-describedby="prompt-hint" required></textarea>
+          <p id="prompt-hint">Press Tab to use the example.</p>
           <div class="composer-footer">
             <details>
               <summary>Generation settings</summary>
@@ -50,7 +52,7 @@
     </section>
     <section id="evidence" hidden>
       <h1>Project results</h1>
-      <p class="intro">Saved D/E evaluations and continuations for the same story openings.</p>
+      <p class="intro">Compare saved D and E continuations for the same story opening.</p>
       <div id="evidence-content" aria-live="polite"></div>
     </section>
   </main>
@@ -67,6 +69,11 @@
         <p class="timing" hidden></p>
         <p class="saved-metric" hidden></p>
       </div>
+      <figure class="speed-chart">
+        <figcaption><span>Generation speed</span><strong class="speed-value"></strong></figcaption>
+        <div class="speed-track" aria-hidden="true"><div class="speed-bar"></div></div>
+        <div class="speed-axis" aria-hidden="true" hidden><span>0</span><span class="speed-max"></span></div>
+      </figure>
     </article>
   </template>
 </body>

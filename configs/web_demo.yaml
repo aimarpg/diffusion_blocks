@@ -3,7 +3,7 @@ host: 127.0.0.1
 port: 8000
 max_panels: 3
 max_prompt_chars: 4096
-preferred_models: [e-baseline, e-adjusted]
+preferred_models: [diffusion-full--best, diffusion-split--best]
 tokenizer_files:
   - tokenizer.json
   - tokenizer_config.json
@@ -11,10 +11,7 @@ tokenizer_files:
   - vocab.json
   - merges.txt
 evidence_dir: reports/model_comparison
-extra_models:
-  full-baseline:
-    group: Full TinyStories
-    label: Trainable-embedding baseline
-    description: '30 layers, 1,799,248 training stories, trainable embeddings'
-    checkpoint: runs/full_baseline_tinystories_all_trainable_embeddings/best.pt
-    tokenizer_path: data/tinystories_all_tokens/tokenizer
+release_manifests:
+  - configs/app/model_assets_v2.json
+tokenizer_manifest: configs/app/model_assets.json
+release_cache: runs/web_model_cache

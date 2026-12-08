@@ -153,9 +153,8 @@ están en `configs/app/demo.yaml`.
 
 ```bash
 python -m pip install -r requirements-web.txt
-python scripts/download_models.py --models d-baseline d-adjusted
 python -m src.app.serve
 ```
 
-Abre la [demo web local](http://127.0.0.1:8000). La [guía web](docs/web_demo.md)
-describe la selección de modelos, los tiempos y los resultados guardados.
+Abre la [demo web local](http://127.0.0.1:8000). El comparador descarga al pulsar
+**Compare** los checkpoints seleccionados que falten. Más detalles en la [guía web](docs/web_demo.md).

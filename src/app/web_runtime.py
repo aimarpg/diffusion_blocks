@@ -11,6 +11,7 @@ from time import perf_counter
 
 import torch
 
+from scripts.download_models import download_asset, matches
 from src.app.generate import CheckpointGenerator, local_path, select_device
 
 LOGGER = logging.getLogger(__name__)
@@ -28,6 +29,8 @@ class WebRuntime:
         self.models = settings['models']
         self.device = select_device(settings['device'])
         self.tokenizer_files = web.get('tokenizer_files', ())
+        self.release_cache = local_path(web.get('release_cache', 'runs/web_model_cache'))
+        self._downloads: dict[str, dict] = {}
         self._lock = Lock()
         self._active_alias: str | None = None
         self._generator: CheckpointGenerator | None = None
@@ -44,36 +47,87 @@ class WebRuntime:
                 return 'Tokenizer files missing. Restore the matching tokenizer on the server.'
         return None
 
+    def _release_paths(self, model: dict) -> tuple[Path, Path, Path, Path]:
+        release = model['release']
+        return (
+            local_path(model['checkpoint']),
+            local_path(self.release_cache / release['tag'] / release['asset']['name']),
+            local_path(model.get('tokenizer_path') or self.settings['tokenizer_path']),
+            local_path(self.release_cache / 'tokenizer'),
+        )
+
+    def _release_ready(self, model: dict) -> bool:
+        release = model['release']
+        checkpoint, cached, tokenizer, cached_tokenizer = self._release_paths(model)
+        size = release['asset']['size_bytes']
+        has_checkpoint = any(path.is_file() and path.stat().st_size == size for path in (checkpoint, cached))
+        return has_checkpoint and any(
+            all((folder / Path(asset['path']).name).is_file() for _, asset in release['tokenizer_assets'])
+            for folder in (tokenizer, cached_tokenizer)
+        )
+
+    def _prepare_release(self, alias: str, model: dict) -> tuple[Path, Path]:
+        release = model['release']
+        asset = release['asset']
+        checkpoint, cached, tokenizer, cached_tokenizer = self._release_paths(model)
+        tokenizer_assets = release['tokenizer_assets']
+        try:
+            if not all(matches(tokenizer / Path(item['path']).name, item) for _, item in tokenizer_assets):
+                tokenizer = cached_tokenizer
+                for url, item in tokenizer_assets:
+                    path = tokenizer / Path(item['path']).name
+                    download_asset(item | {'path': str(path)}, url, force=True)
+            if not matches(checkpoint, asset):
+                checkpoint = cached
+
+                def progress(received: int, total: int) -> None:
+                    self._downloads[alias] = {'received': received, 'total': total}
+
+                download_asset(asset | {'path': str(cached)}, release['base_url'], force=True, progress=progress)
+        except (OSError, ValueError) as error:
+            LOGGER.warning('Could not prepare release checkpoint %s: %s', alias, error)
+            raise CheckpointUnavailable('Could not download or verify this model. Check the server log and try again.') from error
+        finally:
+            self._downloads.pop(alias, None)
+        return checkpoint, tokenizer
+
     def catalogue(self) -> list[dict]:
         """Describe model choices while leaving all weights unloaded."""
         groups = self.settings.get('groups', {})
         models = []
         for alias, model in self.models.items():
-            missing = self._missing(model)
+            release = model.get('release')
+            missing = self._missing(model) if release is None else None
+            ready = missing is None if release is None else self._release_ready(model)
             group = model.get('group', '')
             models.append({'id': alias, 'label': model.get('label', alias),
                            'group': groups.get(group, group), 'description': model['description'],
-                           'available': missing is None, 'unavailable_reason': missing})
+                           'available': missing is None, 'unavailable_reason': missing, 'ready': ready,
+                           'release': release['tag'] if release else None,
+                           'download': self._downloads.get(alias)})
         return models
 
     def generate(self, alias: str, prompt: str, seed: int, max_new_tokens: int) -> dict:
         """Generate one continuation using the existing evaluation sampler."""
         model = self.models[alias]
-        missing = self._missing(model)
+        missing = self._missing(model) if 'release' not in model else None
         if missing:
             raise CheckpointUnavailable(missing)
         with self._lock:
             load_seconds = None
             if self._generator is None or self._active_alias != alias:
+                checkpoint = local_path(model['checkpoint'])
+                tokenizer = model.get('tokenizer_path') or self.settings['tokenizer_path']
+                if 'release' in model:
+                    checkpoint, tokenizer = self._prepare_release(alias, model)
                 self._generator = None
                 self._active_alias = None
                 if self.device.type == 'cuda':
                     torch.cuda.empty_cache()
                 start = perf_counter()
-                settings = self.settings | {
-                    'tokenizer_path': model.get('tokenizer_path') or self.settings['tokenizer_path']}
+                settings = self.settings | {'tokenizer_path': tokenizer}
                 try:
-                    self._generator = CheckpointGenerator(local_path(model['checkpoint']), settings, self.device)
+                    self._generator = CheckpointGenerator(checkpoint, settings, self.device)
                 except (OSError, EOFError, KeyError, ValueError, RuntimeError, pickle.UnpicklingError) as error:
                     LOGGER.warning('Could not load checkpoint %s: %s', alias, error)
                     raise CheckpointUnavailable('Could not load this checkpoint. Check the model and tokenizer files.') from error

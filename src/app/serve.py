@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 from pathlib import Path
+from urllib.parse import quote
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
@@ -29,11 +31,37 @@ class GenerationRequest(BaseModel):
     max_new_tokens: int
 
 
+def _read_release(path: str) -> tuple[dict, str]:
+    manifest = json.loads(local_path(path).read_text(encoding='utf-8'))
+    tag = quote(manifest['tag'], safe='')
+    return manifest, f'https://github.com/{manifest["repository"]}/releases/download/{tag}'
+
+
 def load_config(path: Path) -> tuple[dict, dict]:
-    """Combine the shared CLI catalogue and settings with web-specific entries."""
+    """Load shared inference settings and the web checkpoint catalogue."""
     web = yaml.safe_load(local_path(path).read_text(encoding='utf-8'))
     settings = yaml.safe_load(local_path(web['demo_config']).read_text(encoding='utf-8'))
+    if 'release_manifests' in web:
+        settings['models'] = {}
     settings['models'].update(web.get('extra_models', {}))
+    tokenizer_assets = []
+    if tokenizer_path := web.get('tokenizer_manifest'):
+        manifest, base_url = _read_release(tokenizer_path)
+        tokenizer_assets = [(base_url, asset) for asset in manifest['assets'] if 'model' not in asset]
+    for path in web.get('release_manifests', []):
+        manifest, base_url = _read_release(path)
+        tag = manifest['tag']
+        if shared := [asset for asset in manifest['assets'] if 'model' not in asset]:
+            tokenizer_assets = [(base_url, asset) for asset in shared]
+        for asset in manifest['assets']:
+            if 'model' not in asset:
+                continue
+            alias = asset['model']
+            label = asset.get('label', alias)
+            model = settings['models'].setdefault(alias, {'label': label, 'description': asset.get('description', label)})
+            model.update(checkpoint=asset['path'], group=asset.get('group', tag), release={
+                'tag': tag, 'base_url': base_url, 'asset': asset, 'tokenizer_assets': tokenizer_assets,
+            })
     return settings, web
 
 
@@ -47,7 +75,7 @@ def create_app(settings: dict, web: dict) -> FastAPI:
     @app.get('/', include_in_schema=False)
     def index() -> FileResponse:
         """Serve the comparison page."""
-        return FileResponse(STATIC / 'index.html')
+        return FileResponse(STATIC / 'index.html', headers={'Cache-Control': 'no-cache'})
 
     @app.get('/api/models')
     def models() -> dict:
