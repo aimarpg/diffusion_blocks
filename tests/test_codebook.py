@@ -101,3 +101,33 @@ def test_trained_codebook_roundtrip(config: dict, tmp_path: Path, monkeypatch: p
     assert torch.equal(target.embedding.weight, model.embedding.weight)
     with pytest.raises(ValueError):
         apply_codebook(target, config, {'tokenizer_id': 'org/tok', 'tokenizer_revision': 'r2'})
+
+
+def test_export_completed_epoch_codebook(config: dict, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """La etapa E exporta el último estado solo tras completar su época."""
+    import json
+
+    from scripts.train_codebook import export_trained
+
+    stage = copy.deepcopy(config)
+    stage['experimento']['prueba'] = 'E'
+    stage['modelo'].update(method='baseline', freeze_codebook=False)
+    stage['salida']['directory'] = 'stage1'
+    stage['datos']['train_stories'] = 3
+    model = construir_modelo(stage)
+    monkeypatch.chdir(tmp_path)
+    Path('stage1').mkdir()
+    saved = {'config': stage, 'model': model.state_dict(), 'format': 'full-v1',
+             'step': 5, 'updates': [5], 'metadata': {'tokenizer_id': 'org/tok'}}
+    torch.save(saved, 'stage1/last.pt')
+    report = Path('stage1/report.json')
+    output = Path('codebook.pt')
+    report.write_text(json.dumps({'completed_steps': False, 'step': 5}))
+    with pytest.raises(ValueError, match='completo'):
+        export_trained(stage, 'stage1.yaml', output)
+    assert not output.exists()
+    report.write_text(json.dumps({'completed_steps': True, 'step': 5}))
+    export_trained(stage, 'stage1.yaml', output)
+    exported = torch.load(output, weights_only=True)
+    assert exported['source']['train_stories'] == 3
+    assert torch.equal(exported['weight'], model.embedding.weight)

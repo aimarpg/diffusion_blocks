@@ -5,6 +5,10 @@ experimento:
 modelo:
   nombre: language
   freeze_codebook: true
+  codebook:
+    path: data/codebooks/small_ar_tinystories_third.pt
+    normalize: rows
+    center: false
   condition_frequency_base: 10000
   method: diffusion
   vocab_size: 49152
@@ -29,14 +33,14 @@ modelo:
     clamp: true
 datos:
   source: cache
-  path: data/full_tokens
+  path: data/tinystories_all_tokens
   tokenizer_id: HuggingFaceTB/SmolLM2-135M
   pad_id: 0
   eos_id: 0
   sequence_length: 256
   batch_size: 32
   num_workers: 0
-  train_stories: 200000
+  train_stories: null
   validation_stories: 2000
 entrenamiento:
   device: cuda
@@ -53,6 +57,8 @@ entrenamiento:
   log_every: 30
   gradient_accumulation_steps: 1
   checkpoint_every: 300
+  intermediate_checkpoints: 2
+  intermediate_checkpoint_scope: block
   lr_warmup_updates: 100
   min_lr_ratio: 0.1
   profile_warmup_steps: 12

@@ -468,14 +468,22 @@ se usa el modo intercalado para poder reanudar checkpoints anteriores.
 
 ```bash
 python scripts/train_full.py --config configs/e/full_sequential.yaml --phase verify
-python scripts/train_full.py --config configs/e/full_sequential.yaml --phase train --budget dataset
+```
+
+Para el entrenamiento completo, prepara primero `data/tinystories_all_tokens` con
+`python scripts/prepare_pilot.py --config configs/prepare_tinystories_all.yaml` si falta
+la caché. La primera etapa entrena un baseline de cuatro capas durante una época sobre
+las primeras 599.749 historias únicas de train, un tercio redondeado hacia abajo de las
+1.799.248 historias de la caché. Exporta el embedding desde `last.pt` al terminar la
+época. Las dos variantes de difusión cargan el mismo codebook congelado con
+normalización por filas. La suite ejecuta `split` y después `full`.
+
+```bash
+python scripts/train_codebook.py --config configs/e/codebook_small_ar_tinystories_third.yaml --resume && \
 python scripts/train_full.py --config configs/e/full_sequential.yaml --phase train --budget dataset --resume
 ```
 
-La suite usa `configs/e/full_diffusion_sequential_split.yaml` y
-`configs/e/full_diffusion_sequential_full.yaml`, derivados de la variante de ruido
-ajustado. Para usar un codebook externo o entrenado en la primera etapa, añade la
-misma sección `modelo.codebook` a ambas configuraciones.
+El preset `verify` usa la fixture local y se puede ejecutar antes de tener el codebook.
 
 - Cada fase comienza desde el principio de la secuencia de lotes. En modo `split`, se
   saltan las actualizaciones de los otros bloques sin materializar los lotes.
@@ -485,6 +493,13 @@ misma sección `modelo.codebook` a ambas configuraciones.
   Al terminar se validan todos los bloques y se registra `loss_sigma_max`.
 - `report.json` añade `block_schedule`, `block_data`, las épocas recorridas en cada fase
   y `training_peak_allocated_bytes`, medido antes de la validación final.
+- Las variantes `split` y `full` guardan dos estados de cada bloque en `intermediate_blocks/`,
+  al cumplir un tercio y dos tercios de sus intentos de actualización previstos.
+  Al completar el entrenamiento se ensamblan `checkpoint_milestone_01.pt` y
+  `checkpoint_milestone_02.pt` con los pesos de los tres bloques en el mismo hito
+  y sus embeddings compartidos. Cada archivo registra los pasos por bloque en
+  `block_steps`. `last.pt` sigue siendo el checkpoint de reanudación, junto con los
+  archivos intermedios que esa ejecución ya haya producido.
 
 En una RTX 2070, con ruido ajustado, 30 capas, longitud 256, batch 8, FP16 y 10
 actualizaciones por bloque, el pico de memoria asignada fue de 4,57 GB en modo

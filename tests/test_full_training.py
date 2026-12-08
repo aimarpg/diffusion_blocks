@@ -378,6 +378,46 @@ def test_sequential_full_epoch_per_block_and_resume(tmp_path: Path, monkeypatch:
         assert torch.equal(value, torch.load('resumed/best.pt', weights_only=True)['model'][name]), name
 
 
+@pytest.mark.parametrize(('block_data', 'expected_steps'), [('split', [[2, 2, 2], [4, 4, 3]]),
+                                                            ('full', [[5, 5, 5], [10, 10, 10]])])
+def test_assemble_matched_block_checkpoints(block_data: str, expected_steps: list[list[int]],
+                                           tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Cada modelo intermedio contiene el estado de todos los bloques en su propio hito."""
+    from src.models.factory import construir_modelo
+    from src.training import full
+
+    cfg = _sequential_cfg(tmp_path, monkeypatch)
+    cfg['entrenamiento'].update(block_schedule='sequential', block_data=block_data, epochs=2,
+                                intermediate_checkpoints=2, intermediate_checkpoint_scope='block')
+    output = Path(cfg['salida']['directory'])
+    snapshots = {}
+    original_save = full.save_checkpoint
+
+    def save(path: Path, state: dict) -> None:
+        if state['format'] == 'block-v1':
+            snapshots[state['block'], state['local_step']] = {
+                name: value.clone() for name, value in state['model'].items()
+            }
+        original_save(path, state)
+
+    monkeypatch.setattr(full, 'save_checkpoint', save)
+    run_full(cfg, stop_after=expected_steps[0][0])
+    assert snapshots
+    assert not list(output.glob('checkpoint_milestone_*.pt'))
+    run_full(cfg, resume=output / 'last.pt')
+    assert len(snapshots) == 6
+    final = torch.load(output / 'last.pt', weights_only=True)
+    for milestone, block_steps in enumerate(expected_steps, 1):
+        assembled = torch.load(output / f'checkpoint_milestone_{milestone:02d}.pt', weights_only=True)
+        assert assembled['block_steps'] == block_steps
+        assert assembled['step'] == sum(block_steps)
+        construir_modelo(cfg).load_state_dict(assembled['model'])
+        assert torch.equal(assembled['model']['embedding.weight'], final['model']['embedding.weight'])
+        for block, step in enumerate(block_steps):
+            for name, value in snapshots[block, step].items():
+                assert torch.equal(assembled['model'][f'blocks.{block}.{name}'], value)
+
+
 def test_block_plan_rejects_invalid_combinations() -> None:
     """Época completa por bloque solo existe en modo secuencial; baseline no tiene bloques."""
     from src.training.full import block_plan
