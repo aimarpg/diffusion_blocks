@@ -24,6 +24,8 @@ budgets:
     total_seconds: null
     epochs: 1
 verification:
+  modelo:
+    codebook: null
   datos:
     source: fixture
     path: tests/fixtures/stories.jsonl
@@ -35,6 +37,7 @@ verification:
     eos_id: 1
   entrenamiento:
     max_steps: 6
+    intermediate_checkpoints: 0
     gradient_accumulation_steps: 8
     checkpoint_every: 3
     max_train_seconds: 180

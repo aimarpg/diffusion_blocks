@@ -1,0 +1,126 @@
+{
+  "repository": "aimarpg/diffusion_blocks",
+  "tag": "models-v2",
+  "assets": [
+    {
+      "name": "baseline--best.pt",
+      "path": "runs/full_baseline_tinystories_all_trainable_embeddings/best.pt",
+      "model": "full-baseline",
+      "label": "Baseline · Best validation",
+      "size_bytes": 1632012202,
+      "sha256": "b9027e1b3e62841e801e28042a72cf769acf1089daa516c13a3ddbfec48f0b1e",
+      "group": "Autoregressive baseline",
+      "description": "Predicts the next token directly."
+    },
+    {
+      "name": "baseline--checkpoint_step_022806.pt",
+      "path": "runs/full_baseline_tinystories_all_trainable_embeddings/checkpoint_step_022806.pt",
+      "model": "baseline--checkpoint_step_022806",
+      "label": "Baseline · Milestone 1",
+      "size_bytes": 538169739,
+      "sha256": "36658565b1cc250095041f9816cc3568e64e6b5180eef9e601602da447099244",
+      "group": "Autoregressive baseline",
+      "description": "Intermediate checkpoint saved at training step 22,806."
+    },
+    {
+      "name": "baseline--checkpoint_step_045612.pt",
+      "path": "runs/full_baseline_tinystories_all_trainable_embeddings/checkpoint_step_045612.pt",
+      "model": "baseline--checkpoint_step_045612",
+      "label": "Baseline · Milestone 2",
+      "size_bytes": 538169739,
+      "sha256": "add5702b9aaf5e7f8835fc37450c7eca70cba2e8b1126252afd86fb277830ef2",
+      "group": "Autoregressive baseline",
+      "description": "Intermediate checkpoint saved at training step 45,612."
+    },
+    {
+      "name": "baseline--last.pt",
+      "path": "runs/full_baseline_tinystories_all_trainable_embeddings/last.pt",
+      "model": "baseline--last",
+      "label": "Baseline · End of training",
+      "size_bytes": 1632012394,
+      "sha256": "8a7fd0b301f4768d5e0e760e6689942152ad564b484b15b2ba1901d1c6cea054",
+      "group": "Autoregressive baseline",
+      "description": "Predicts the next token directly."
+    },
+    {
+      "name": "diffusion-full--best.pt",
+      "path": "runs/full_diffusion_sequential_full_seed42_dataset/best.pt",
+      "model": "diffusion-full--best",
+      "label": "Full-data diffusion · Best validation",
+      "size_bytes": 1526970710,
+      "sha256": "0cbfe146f54e5cac4a72db2b284838dcfe0fbee99786ac803bf7934d80ebe64e",
+      "group": "Diffusion with all stories per block",
+      "description": "Each diffusion block trained on the full set of stories."
+    },
+    {
+      "name": "diffusion-full--checkpoint_milestone_01.pt",
+      "path": "runs/full_diffusion_sequential_full_seed42_dataset/checkpoint_milestone_01.pt",
+      "model": "diffusion-full--checkpoint_milestone_01",
+      "label": "Full-data diffusion · First training milestone",
+      "size_bytes": 578649260,
+      "sha256": "7e74cf61580ce350e985aba922fc4cc44f2bb94c810c111a87888f352ca64bc9",
+      "group": "Diffusion with all stories per block",
+      "description": "Each diffusion block trained on the full set of stories."
+    },
+    {
+      "name": "diffusion-full--checkpoint_milestone_02.pt",
+      "path": "runs/full_diffusion_sequential_full_seed42_dataset/checkpoint_milestone_02.pt",
+      "model": "diffusion-full--checkpoint_milestone_02",
+      "label": "Full-data diffusion · Second training milestone",
+      "size_bytes": 578649260,
+      "sha256": "da85aacd0b1b7cb2225b43eb30ebaf6128b0265450fd455bffbfa78b4d9839f6",
+      "group": "Diffusion with all stories per block",
+      "description": "Each diffusion block trained on the full set of stories."
+    },
+    {
+      "name": "diffusion-full--last.pt",
+      "path": "runs/full_diffusion_sequential_full_seed42_dataset/last.pt",
+      "model": "diffusion-full--last",
+      "label": "Full-data diffusion · End of training",
+      "size_bytes": 1526978646,
+      "sha256": "cd0f7e2724174309c291dedfda665c76a31d6f0e0a6adfff998a4d81c92c9b2b",
+      "group": "Diffusion with all stories per block",
+      "description": "Each diffusion block trained on the full set of stories."
+    },
+    {
+      "name": "diffusion-split--best.pt",
+      "path": "runs/full_diffusion_sequential_split_seed42_dataset/best.pt",
+      "model": "diffusion-split--best",
+      "label": "Split-data diffusion · Best validation",
+      "size_bytes": 1526942998,
+      "sha256": "c0b62c029fca7c8d0cf15ee556f59e3fe4cd674aa55452c4281a0bac6d0b73f1",
+      "group": "Diffusion with stories split across blocks",
+      "description": "The training stories were divided among the diffusion blocks."
+    },
+    {
+      "name": "diffusion-split--checkpoint_milestone_01.pt",
+      "path": "runs/full_diffusion_sequential_split_seed42_dataset/checkpoint_milestone_01.pt",
+      "model": "diffusion-split--checkpoint_milestone_01",
+      "label": "Split-data diffusion · First training milestone",
+      "size_bytes": 578649260,
+      "sha256": "5232c4aea1293f9c8faf4da6cb6d67b0d3280f902e156289c23c2976a7ef8ccb",
+      "group": "Diffusion with stories split across blocks",
+      "description": "The training stories were divided among the diffusion blocks."
+    },
+    {
+      "name": "diffusion-split--checkpoint_milestone_02.pt",
+      "path": "runs/full_diffusion_sequential_split_seed42_dataset/checkpoint_milestone_02.pt",
+      "model": "diffusion-split--checkpoint_milestone_02",
+      "label": "Split-data diffusion · Second training milestone",
+      "size_bytes": 578649260,
+      "sha256": "f7846373cb06a54e53ed41e00d3e80beac5538ceb98f0350660a4ac65f41a809",
+      "group": "Diffusion with stories split across blocks",
+      "description": "The training stories were divided among the diffusion blocks."
+    },
+    {
+      "name": "diffusion-split--last.pt",
+      "path": "runs/full_diffusion_sequential_split_seed42_dataset/last.pt",
+      "model": "diffusion-split--last",
+      "label": "Split-data diffusion · End of training",
+      "size_bytes": 1526950998,
+      "sha256": "5506a7fab15e16b043d3a3b8efa9f2b6031ca927f2c3b5d48ef26f33b2a63fe9",
+      "group": "Diffusion with stories split across blocks",
+      "description": "The training stories were divided among the diffusion blocks."
+    }
+  ]
+}

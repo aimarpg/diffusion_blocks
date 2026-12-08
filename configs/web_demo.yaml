@@ -1,0 +1,17 @@
+demo_config: configs/app/demo.yaml
+host: 127.0.0.1
+port: 8000
+max_panels: 3
+max_prompt_chars: 4096
+preferred_models: [diffusion-full--best, diffusion-split--best]
+tokenizer_files:
+  - tokenizer.json
+  - tokenizer_config.json
+  - special_tokens_map.json
+  - vocab.json
+  - merges.txt
+evidence_dir: reports/model_comparison
+release_manifests:
+  - configs/app/model_assets_v2.json
+tokenizer_manifest: configs/app/model_assets.json
+release_cache: runs/web_model_cache

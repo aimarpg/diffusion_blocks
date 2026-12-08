@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 import sys
 import tempfile
+from typing import Callable
 from urllib.error import URLError
 from urllib.parse import quote
 from urllib.request import urlopen
@@ -37,7 +38,10 @@ def matches(path: Path, asset: dict) -> bool:
             and digest(path) == asset['sha256'])
 
 
-def download_asset(asset: dict, base_url: str, force: bool = False) -> None:
+def download_asset(
+    asset: dict, base_url: str, force: bool = False, *,
+    progress: Callable[[int, int], None] | None = None,
+) -> None:
     """Install a verified download atomically, preserving existing files on failure."""
     destination = local_path(asset['path'])
     if matches(destination, asset):
@@ -53,15 +57,23 @@ def download_asset(asset: dict, base_url: str, force: bool = False) -> None:
             temporary = Path(output.name)
             with urlopen(f'{base_url}/{quote(asset["name"], safe="")}', timeout=60) as response:
                 received = 0
-                next_progress = 64 * 1024 * 1024
+                progress_interval = (4 if progress else 64) * 1024 * 1024
+                next_progress = progress_interval
+                if progress:
+                    progress(0, asset['size_bytes'])
                 while chunk := response.read(1024 * 1024):
                     received += len(chunk)
                     if received > asset['size_bytes']:
                         raise ValueError(f'{asset["name"]}: download exceeds expected size')
                     output.write(chunk)
                     if received >= next_progress:
-                        print(f'  {received / 2**20:.0f} MiB received', flush=True)
-                        next_progress += 64 * 1024 * 1024
+                        if progress:
+                            progress(received, asset['size_bytes'])
+                        else:
+                            print(f'  {received / 2**20:.0f} MiB received', flush=True)
+                        next_progress += progress_interval
+                if progress:
+                    progress(received, asset['size_bytes'])
         if not matches(temporary, asset):
             raise ValueError(f'{asset["name"]}: size or SHA-256 mismatch')
         temporary.replace(destination)

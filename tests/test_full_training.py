@@ -12,7 +12,7 @@ import pytest
 import torch
 import yaml
 
-from src.data.text import ByteTokenizer, load_text
+from src.data.text import ByteTokenizer, load_text, windows
 from src.training.full import run_full
 
 
@@ -61,12 +61,15 @@ def test_resume_matches_uninterrupted(method: str, precision: str, tmp_path: Pat
         run_full(altered, resume=Path('resumed/last.pt'))
 
 
-def test_reserved_cache_and_evaluation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(('story_limit', 'expected_train'), [(7, 7), (None, 8)])
+def test_reserved_cache_and_evaluation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                       story_limit: int | None, expected_train: int) -> None:
     """La preparación reserva test de validation y el evaluador exporta resultados ciegos."""
     from scripts.prepare_pilot import prepare
     from scripts.evaluate_full import run_evaluation
     fixture_cfg = yaml.safe_load(Path('configs/e/full_smoke.yaml').read_text())
     rows = [json.loads(line) for line in Path(fixture_cfg['datos']['path']).read_text().splitlines()]
+    rows.append(next(row for row in rows if row['split'] == 'train'))
     tokenizer = ByteTokenizer()
     tokenizer.eos_token_id = fixture_cfg['datos']['eos_id']
     # Adaptador offline para probar el contrato de cache sin descargas.
@@ -90,14 +93,33 @@ def test_reserved_cache_and_evaluation(tmp_path: Path, monkeypatch: pytest.Monke
     monkeypatch.setitem(sys.modules, 'huggingface_hub', SimpleNamespace(HfApi=lambda: SimpleNamespace(dataset_info=lambda *a, **kw: SimpleNamespace(sha='dataset-sha'), model_info=lambda *a, **kw: SimpleNamespace(sha='tokenizer-sha'))))
     monkeypatch.chdir(tmp_path)
     prepare({'output':'cache', 'dataset_id':'fixture', 'dataset_revision':'main', 'tokenizer_id':'fixture',
-             'tokenizer_revision':'main', 'train_stories':8, 'validation_stories':1, 'test_stories':1})
+             'tokenizer_revision':'main', 'train_stories':story_limit, 'validation_stories':1, 'test_stories':1})
     manifest = json.loads(Path('cache/manifest.json').read_text())
-    assert manifest['counts'] == {'train':8,'validation':1,'test':1}
+    assert manifest['counts'] == {'train':expected_train,'validation':1,'test':1}
     validation = json.loads(Path('cache/validation.json').read_text())
     test = json.loads(Path('cache/test.json').read_text())
     assert validation != test
     cfg = fixture_cfg
     cfg['datos'].update(source='cache',path='cache',tokenizer_id='fixture',validation_stories=1,test_stories=1)
+    cfg['datos']['train_stories'] = story_limit
+    stories = json.loads(Path('cache/train.json').read_text())
+    expected = windows(stories, cfg['datos']['sequence_length'], cfg['datos']['pad_id'])
+    read_bytes = Path.read_bytes
+
+    def reject_bulk_train_read(path: Path) -> bytes:
+        if path.name == 'train.json':
+            pytest.fail('La caché nueva debe cargar train por partes')
+        return read_bytes(path)
+
+    with monkeypatch.context() as context:
+        context.setattr(Path, 'read_bytes', reject_bulk_train_read)
+        streamed, _, _, _ = load_text(cfg)
+    for actual, expected_tensor in zip(streamed.dataset.tensors, expected, strict=True):
+        assert torch.equal(actual, expected_tensor)
+    cfg['datos']['train_stories'] = expected_train
+    capped_train, _, _, _ = load_text(cfg)
+    assert torch.equal(streamed.dataset.tensors[0], capped_train.dataset.tensors[0])
+    cfg['datos']['train_stories'] = story_limit
     monkeypatch.setattr('src.training.full.abrir_run', lambda cfg: None)
     cfg['salida']['directory']='trained'
     run_full(cfg, stop_after=1)
@@ -118,6 +140,17 @@ def test_reserved_cache_and_evaluation(tmp_path: Path, monkeypatch: pytest.Monke
     Path('cache/test.json').write_text('[]')
     with pytest.raises(ValueError, match='Hash incorrecto'):
         load_text(cfg, validation_split='test')
+
+
+def test_missing_cache_leaves_output_available(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Un arranque sin manifiesto puede repetirse una vez preparada la caché."""
+    cfg = yaml.safe_load(Path('configs/e/full_smoke.yaml').read_text())
+    cfg['datos'].update(source='cache', path='missing_cache')
+    cfg['salida']['directory'] = 'fresh_run'
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(FileNotFoundError, match='manifest.json'):
+        run_full(cfg)
+    assert not Path('fresh_run').exists()
 
 
 @pytest.mark.parametrize('method', ['baseline', 'diffusion'])
@@ -191,20 +224,61 @@ def test_dataset_epoch_covers_every_window_once(method: str, tmp_path: Path, mon
         assert torch.equal(value, actual['model'][name])
 
 
+def test_intermediate_checkpoints_survive_resume(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Guarda dos estados para evaluación a lo largo de la época, también al reanudar."""
+    from src.models.factory import construir_modelo
+
+    cfg = yaml.safe_load(Path('configs/e/full_epoch_smoke.yaml').read_text())
+    shutil.copy(Path(cfg['datos']['path']), tmp_path / 'stories.jsonl')
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr('src.training.full.abrir_run', lambda cfg: None)
+    cfg['datos']['path'] = 'stories.jsonl'
+    cfg['modelo']['method'] = 'baseline'
+    cfg['entrenamiento']['intermediate_checkpoints'] = 2
+    output = Path(cfg['salida']['directory'])
+    first = output / 'checkpoint_step_000003.pt'
+    second = output / 'checkpoint_step_000005.pt'
+
+    run_full(cfg, stop_after=3)
+    assert sorted(output.glob('checkpoint_step_*.pt')) == [first]
+    first_payload = first.read_bytes()
+    interrupted = torch.load(output / 'last.pt', weights_only=True)
+
+    report = run_full(cfg, resume=output / 'last.pt')
+    assert report['step'] == 7
+    assert sorted(output.glob('checkpoint_step_*.pt')) == [first, second]
+    assert first.read_bytes() == first_payload
+    for path, step in ((first, 3), (second, 5)):
+        saved = torch.load(path, weights_only=True)
+        assert saved['step'] == step
+        assert saved['metadata'] == interrupted['metadata']
+        assert 'optimizers' not in saved
+        construir_modelo(saved['config']).load_state_dict(saved['model'])
+        if path == first:
+            for name, value in interrupted['model'].items():
+                assert torch.equal(saved['model'][name], value)
+    assert (output / 'best.pt').is_file()
+
+
 @pytest.mark.parametrize('change', ['none', 'tokenizer', 'train', 'overlap'])
-def test_external_test_cache_validation(tmp_path: Path, change: str) -> None:
+@pytest.mark.parametrize('linewise_training', [False, True])
+def test_external_test_cache_validation(tmp_path: Path, change: str, linewise_training: bool) -> None:
     """El test externo exige tokenizer idéntico, train verificable y ausencia de solapamiento."""
     import hashlib
     from scripts.evaluate_full import validate_external_test_cache
 
     stories = [[2, 3, 1], [4, 5, 1]]
-    (tmp_path / 'train.json').write_text(json.dumps(stories))
+    (tmp_path / 'train.json').write_bytes(b'[\n[2, 3, 1],\n[4, 5, 1]\n]\n')
     (tmp_path / 'test.json').write_text(json.dumps([stories[0]] if change == 'overlap' else [[6, 7, 1]]))
     metadata = dict(dataset_id='fixture', dataset_revision='dataset-sha', tokenizer_id='fixture',
                     tokenizer_revision='tokenizer-sha', vocab_size=258, eos_id=1,
                     tokenizer_hashes={'tokenizer.json': 'hash'}, counts={'train': 1},
                     hashes={'train': hashlib.sha256(json.dumps(stories[:1]).encode()).hexdigest()})
+    if linewise_training:
+        metadata['story_layout'] = 'one_per_line'
+        metadata['hashes']['train'] = hashlib.sha256(b'[\n[2, 3, 1]\n]\n').hexdigest()
     evaluation = copy.deepcopy(metadata)
+    evaluation['story_layout'] = 'one_per_line'
     if change == 'tokenizer':
         evaluation['tokenizer_revision'] = 'other'
     if change == 'train':
@@ -278,7 +352,7 @@ def test_sequential_split_matches_interleaved_assignment(tmp_path: Path, monkeyp
 def test_sequential_full_epoch_per_block_and_resume(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Época completa por bloque: todos ven todas las ventanas; interrumpir en la fase 1 reanuda exacto."""
     cfg = _sequential_cfg(tmp_path, monkeypatch)
-    cfg['entrenamiento'].update(block_schedule='sequential', block_data='full')
+    cfg['entrenamiento'].update(block_schedule='sequential', block_data='full', intermediate_checkpoints=2)
     seen = _record_blocks(monkeypatch)
     cfg['salida']['directory'] = 'uninterrupted'
     report = run_full(cfg)
@@ -286,18 +360,62 @@ def test_sequential_full_epoch_per_block_and_resume(tmp_path: Path, monkeypatch:
     assert sorted(order) == list(range(report['training_windows']))
     assert seen[1] == order and seen[2] == order
     assert len(set(report['updates_per_block'])) == 1
-    assert report['target_steps'] == 3 * report['updates_per_block'][0]
+    steps_per_block = report['updates_per_block'][0]
+    assert report['target_steps'] == 3 * steps_per_block
+    snapshots = [f'checkpoint_step_{step:06d}.pt' for step in (steps_per_block, 2 * steps_per_block)]
+    assert sorted(path.name for path in Path('uninterrupted').glob('checkpoint_step_*.pt')) == snapshots
     expected = torch.load('uninterrupted/last.pt', weights_only=True)
     cfg['salida']['directory'] = 'resumed'
-    interrupted = run_full(cfg, stop_after=report['updates_per_block'][0] + 1)
+    interrupted = run_full(cfg, stop_after=steps_per_block + 1)
     assert interrupted['validation'] is None and not interrupted['completed_steps']
     run_full(cfg, resume=Path('resumed/last.pt'))
+    assert sorted(path.name for path in Path('resumed').glob('checkpoint_step_*.pt')) == snapshots
     actual = torch.load('resumed/last.pt', weights_only=True)
     assert actual['updates'] == expected['updates']
     for name, value in expected['model'].items():
         assert torch.equal(value, actual['model'][name]), name
     for name, value in torch.load('uninterrupted/best.pt', weights_only=True)['model'].items():
         assert torch.equal(value, torch.load('resumed/best.pt', weights_only=True)['model'][name]), name
+
+
+@pytest.mark.parametrize(('block_data', 'expected_steps'), [('split', [[2, 2, 2], [4, 4, 3]]),
+                                                            ('full', [[5, 5, 5], [10, 10, 10]])])
+def test_assemble_matched_block_checkpoints(block_data: str, expected_steps: list[list[int]],
+                                           tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Cada modelo intermedio contiene el estado de todos los bloques en su propio hito."""
+    from src.models.factory import construir_modelo
+    from src.training import full
+
+    cfg = _sequential_cfg(tmp_path, monkeypatch)
+    cfg['entrenamiento'].update(block_schedule='sequential', block_data=block_data, epochs=2,
+                                intermediate_checkpoints=2, intermediate_checkpoint_scope='block')
+    output = Path(cfg['salida']['directory'])
+    snapshots = {}
+    original_save = full.save_checkpoint
+
+    def save(path: Path, state: dict) -> None:
+        if state['format'] == 'block-v1':
+            snapshots[state['block'], state['local_step']] = {
+                name: value.clone() for name, value in state['model'].items()
+            }
+        original_save(path, state)
+
+    monkeypatch.setattr(full, 'save_checkpoint', save)
+    run_full(cfg, stop_after=expected_steps[0][0])
+    assert snapshots
+    assert not list(output.glob('checkpoint_milestone_*.pt'))
+    run_full(cfg, resume=output / 'last.pt')
+    assert len(snapshots) == 6
+    final = torch.load(output / 'last.pt', weights_only=True)
+    for milestone, block_steps in enumerate(expected_steps, 1):
+        assembled = torch.load(output / f'checkpoint_milestone_{milestone:02d}.pt', weights_only=True)
+        assert assembled['block_steps'] == block_steps
+        assert assembled['step'] == sum(block_steps)
+        construir_modelo(cfg).load_state_dict(assembled['model'])
+        assert torch.equal(assembled['model']['embedding.weight'], final['model']['embedding.weight'])
+        for block, step in enumerate(block_steps):
+            for name, value in snapshots[block, step].items():
+                assert torch.equal(assembled['model'][f'blocks.{block}.{name}'], value)
 
 
 def test_block_plan_rejects_invalid_combinations() -> None:

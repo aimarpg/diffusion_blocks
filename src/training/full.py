@@ -119,18 +119,21 @@ def learning_rate(cfg: dict, update: int, total: int) -> float:
 
 
 def save_checkpoint(path: Path, state: dict) -> None:
-    """Sustituye un checkpoint completo mediante rename atómico."""
+    """Escribe un checkpoint mediante reemplazo atómico."""
     temporary = path.with_suffix('.tmp')
     torch.save(state, temporary)
     temporary.replace(path)
 
 
 def resume_signature(cfg: dict) -> dict:
-    """Permite ampliar tiempo disponible, conservando horizonte LR y experimento."""
+    """Conserva el horizonte LR y excluye opciones de presupuesto y registro."""
     result = copy.deepcopy(cfg)
     result.pop('wandb', None)
     result.pop('presupuesto', None)
     result['entrenamiento'].pop('max_train_seconds', None)
+    if result['entrenamiento'].get('intermediate_checkpoint_scope', 'run') == 'run':
+        result['entrenamiento'].pop('intermediate_checkpoint_scope', None)
+        result['entrenamiento'].pop('intermediate_checkpoints', None)
     # Checkpoints anteriores a estas claves usaban el reparto intercalado.
     result['entrenamiento'].setdefault('block_schedule', 'interleaved')
     result['entrenamiento'].setdefault('block_data', 'split')
@@ -146,6 +149,12 @@ def run_full(cfg: dict, resume: Path | None = None, stop_after: int | None = Non
     if resume is None and output.exists() and any(output.iterdir()):
         raise FileExistsError(f'{output} contiene artefactos; usar --resume o una salida nueva')
     tcfg = cfg['entrenamiento']
+    intermediate_count = tcfg.get('intermediate_checkpoints', 0)
+    intermediate_scope = tcfg.get('intermediate_checkpoint_scope', 'run')
+    if type(intermediate_count) is not int or intermediate_count < 0:
+        raise ValueError('intermediate_checkpoints debe ser un entero no negativo')
+    if intermediate_scope not in ('run', 'block'):
+        raise ValueError('intermediate_checkpoint_scope: run|block')
     if tcfg['initial_loss_scale'] <= 0:
         raise ValueError('initial_loss_scale debe ser positivo')
     if min(tcfg['max_steps'], tcfg['gradient_accumulation_steps'], tcfg['checkpoint_every'],
@@ -172,14 +181,14 @@ def run_full(cfg: dict, resume: Path | None = None, stop_after: int | None = Non
         raise ValueError('Configuración incompatible con reanudación (incluido max_steps)')
     if saved and saved.get('format') != 'full-v1':
         raise ValueError('Checkpoint sin soporte de reanudación exacta')
-    output.mkdir(parents=True, exist_ok=True)
-    (output / 'config.json').write_text(json.dumps(cfg, indent=2))
     fijar_seed(cfg['experimento']['seed'])
     torch.set_num_threads(tcfg['cpu_threads'])
     train, validation, _, metadata = load_text(cfg)
     steps_per_epoch = math.ceil(math.ceil(len(train.dataset) / cfg['datos']['batch_size']) / tcfg['gradient_accumulation_steps'])
     model = construir_modelo(cfg)
     codebook = apply_codebook(model, cfg, metadata)
+    if saved and 'codebook' in saved and saved['codebook'] != codebook:
+        raise ValueError('Codebook distinto del checkpoint')
     if codebook:
         print(f"Codebook externo {codebook['path']} sha256={codebook['sha256'][:12]} normalize={codebook['normalize']}", flush=True)
     model = model.to(device)
@@ -187,6 +196,32 @@ def run_full(cfg: dict, resume: Path | None = None, stop_after: int | None = Non
     plan = block_plan(tcfg, len(groups), steps_per_epoch, epochs)
     sequential = plan['schedule'] == 'sequential'
     target_steps = plan['total_updates']
+    intermediate_blocks = intermediate_scope == 'block' and intermediate_count > 0
+    if intermediate_blocks and not sequential:
+        raise ValueError('Los checkpoints intermedios por bloque requieren block_schedule sequential')
+    milestones_by_block = []
+    if intermediate_blocks:
+        for block in range(len(groups)):
+            block_steps = (len(range(block, target_steps, len(groups))) if plan['data'] == 'split'
+                           else plan['data_updates'])
+            if intermediate_count >= block_steps:
+                raise ValueError('intermediate_checkpoints debe ser menor que los pasos de cada bloque')
+            milestones_by_block.append({
+                math.ceil(block_steps * index / (intermediate_count + 1)): index
+                for index in range(1, intermediate_count + 1)
+            })
+    elif intermediate_count >= target_steps:
+        raise ValueError('intermediate_checkpoints debe ser menor que el número de pasos')
+    intermediate_steps = {
+        math.ceil(target_steps * index / (intermediate_count + 1))
+        for index in range(1, 0 if intermediate_blocks else intermediate_count + 1)
+    }
+    output.mkdir(parents=True, exist_ok=True)
+    with (output / 'config.json').open('w' if saved else 'x', encoding='utf-8') as stream:
+        json.dump(cfg, stream, indent=2)
+    block_snapshots = output / 'intermediate_blocks'
+    if intermediate_blocks:
+        block_snapshots.mkdir(exist_ok=True)
     print(f"Training windows={len(train.dataset)}; target updates={target_steps}; epochs={epochs}; "
           f"blocks={plan['schedule']}/{plan['data']}", flush=True)
     optimizers = [torch.optim.AdamW(params, lr=tcfg['learning_rate'], betas=tuple(tcfg['betas']), weight_decay=tcfg['weight_decay']) for params in groups]
@@ -273,7 +308,7 @@ def run_full(cfg: dict, resume: Path | None = None, stop_after: int | None = Non
         def checkpoint() -> dict:
             return {'format': 'full-v1', 'config': cfg, 'model': model.state_dict(),
                     'optimizers': [opt.state_dict() for opt in optimizers], 'scaler': scaler.state_dict(),
-                    'stream': stream.state_dict(), 'rng': capturar_rng(), 'metadata': metadata,
+                    'stream': stream.state_dict(), 'rng': capturar_rng(), 'metadata': metadata, 'codebook': codebook,
                     'step': step, 'updates': counts, 'tokens_per_block': token_counts,
                     'phase': phase, 'cursor': cursor, 'phase_start': phase_start, 'phase_epochs': phase_epochs,
                     'skipped': skipped, 'elapsed_seconds': elapsed + time.perf_counter() - started,
@@ -393,6 +428,20 @@ def run_full(cfg: dict, resume: Path | None = None, stop_after: int | None = Non
                     print(f'step={step} block={block} loss={aggregate:.4f} lr={lr:.3g}', flush=True)
                 if cfg['evaluacion']['eval_every'] and step % cfg['evaluacion']['eval_every'] == 0:
                     validate()
+                if intermediate_blocks:
+                    # El cursor incluye los lotes de otros bloques en modo split.
+                    local_step = math.ceil(cursor / len(groups)) if plan['data'] == 'split' else cursor
+                    milestone = milestones_by_block[block].get(local_step)
+                    if milestone is not None:
+                        save_checkpoint(block_snapshots / f'block_{block}_milestone_{milestone:02d}.pt', {
+                            'format': 'block-v1', 'block': block, 'local_step': local_step,
+                            'model': model.blocks[block].state_dict(),
+                        })
+                if step in intermediate_steps:
+                    save_checkpoint(output / f'checkpoint_step_{step:06d}.pt', {
+                        'format': 'model-v1', 'config': cfg, 'model': model.state_dict(),
+                        'metadata': metadata, 'step': step,
+                    })
                 if step % tcfg['checkpoint_every'] == 0:
                     save_checkpoint(output / 'last.pt', checkpoint())
         # Guardar antes y después: evaluación restaura RNG y un fallo no pierde el entrenamiento.
@@ -402,13 +451,27 @@ def run_full(cfg: dict, resume: Path | None = None, stop_after: int | None = Non
             if phase < plan['phases']:
                 final = None  # Interrumpido (stop_after): la evaluación final llega al terminar todas las fases.
             else:
+                if intermediate_blocks and step == target_steps:
+                    for milestone in range(1, intermediate_count + 1):
+                        weights = model.state_dict()
+                        block_steps = []
+                        for block in range(len(groups)):
+                            snapshot = torch.load(block_snapshots / f'block_{block}_milestone_{milestone:02d}.pt',
+                                                  map_location='cpu', weights_only=True)
+                            block_steps.append(snapshot['local_step'])
+                            weights.update({f'blocks.{block}.{name}': value
+                                            for name, value in snapshot['model'].items()})
+                        save_checkpoint(output / f'checkpoint_milestone_{milestone:02d}.pt', {
+                            'format': 'model-v1', 'config': cfg, 'model': weights, 'metadata': metadata,
+                            'step': sum(block_steps), 'block_steps': block_steps, 'codebook': codebook,
+                        })
                 place(None)
                 final = validate(final=True)
                 save_checkpoint(output / 'best.pt', best_checkpoint())
         else:
             final = validate() if not curve or curve[-1]['step'] != step else {k: v for k, v in curve[-1].items() if k != 'step'}
         save_checkpoint(output / 'last.pt', checkpoint())
-        report = {'config': cfg, 'environment': environment, 'data': metadata,
+        report = {'config': cfg, 'environment': environment, 'data': metadata, 'codebook': codebook,
                   'step': step, 'completed_steps': step >= target_steps,
                   'target_steps': target_steps, 'training_windows': len(train.dataset),
                   'block_schedule': plan['schedule'], 'block_data': plan['data'],

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Checkpoint Lab · TinyStories</title>
+  <link rel="stylesheet" href="/static/styles.css?v=7">
+  <script type="module" src="/static/compare.js?v=4"></script>
+</head>
+<body>
+  <header class="masthead">
+    <strong>Checkpoint Lab</strong>
+    <nav aria-label="Workspace">
+      <button type="button" class="view-button" data-view="compare" aria-pressed="true">Live comparison</button>
+      <button type="button" class="view-button" data-view="evidence" aria-pressed="false">Project results</button>
+    </nav>
+    <span id="runtime"></span>
+  </header>
+  <main>
+    <section id="compare">
+      <h1>Compare checkpoints</h1>
+      <p class="intro">Give each TinyStories model the same story opening and compare what it writes next.</p>
+      <form id="composer" class="surface">
+        <fieldset id="controls" disabled>
+          <label for="prompt">Story opening</label>
+          <textarea id="prompt" rows="3" placeholder="One day, Lily found a shiny key in the garden." aria-describedby="prompt-hint" required></textarea>
+          <p id="prompt-hint">Press Tab to use the example.</p>
+          <div class="composer-footer">
+            <details>
+              <summary>Generation settings</summary>
+              <div class="settings">
+                <label>New tokens <input id="tokens" type="number" min="1" required></label>
+                <label>Seed <input id="seed" type="number" min="0" max="4294967295" required></label>
+              </div>
+            </details>
+            <button type="submit" class="primary">Compare</button>
+          </div>
+        </fieldset>
+      </form>
+      <div class="section-bar">
+        <h2>Continuations</h2>
+        <button id="add-panel" type="button" disabled>+ Add model</button>
+      </div>
+      <p id="notice" role="status">Loading model catalogue…</p>
+      <div id="panel-tabs" role="group" aria-label="Visible model"></div>
+      <div id="panels" class="panels"></div>
+      <details id="availability" hidden>
+        <summary>Unavailable checkpoints</summary>
+        <ul id="unavailable-list"></ul>
+      </details>
+    </section>
+    <section id="evidence" hidden>
+      <h1>Project results</h1>
+      <p class="intro">Compare saved D and E continuations for the same story opening.</p>
+      <div id="evidence-content" aria-live="polite"></div>
+    </section>
+  </main>
+  <template id="panel-template">
+    <article class="surface panel">
+      <header>
+        <label>Checkpoint <select></select></label>
+        <button type="button" class="remove" aria-label="Remove model panel">×</button>
+      </header>
+      <p class="description"></p>
+      <div class="output" aria-live="polite">
+        <p class="state"></p>
+        <p class="continuation" hidden></p>
+        <p class="timing" hidden></p>
+        <p class="saved-metric" hidden></p>
+      </div>
+      <figure class="speed-chart">
+        <figcaption><span>Generation speed</span><strong class="speed-value"></strong></figcaption>
+        <div class="speed-track" aria-hidden="true"><div class="speed-bar"></div></div>
+        <div class="speed-axis" aria-hidden="true" hidden><span>0</span><span class="speed-max"></span></div>
+      </figure>
+    </article>
+  </template>
+</body>
+</html>

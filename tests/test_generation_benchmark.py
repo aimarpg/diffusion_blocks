@@ -86,6 +86,16 @@ def test_benchmark_metrics() -> None:
     assert names == ['baseline_a_greedy', 'baseline_a_t1', 'diffusion_a', 'baseline_b_greedy', 'baseline_b_t1', 'diffusion_b']
     pairs = bench.comparison_list(bench.system_list(settings))
     assert ('diffusion_a', 'baseline_a_t1') in pairs and ('diffusion_b', 'diffusion_a') in pairs
+    # Checkpoints intermedios: diffusion se empareja con el baseline y el diffusion de sus mismas épocas.
+    progress = {'models': {'ar': {'baseline': {0.5: 'p', 1: 'q'}}, 'full': {'diffusion': {0.5: 'r', 1: 's'}},
+                           'split': {'diffusion': {0.5: 't'}}}, 'baseline_temperatures': [0.0]}
+    systems = bench.system_list(progress)
+    assert [s['name'] for s in systems] == ['baseline_ar_ep0.5_greedy', 'baseline_ar_ep1_greedy', 'diffusion_full_ep0.5',
+                                            'diffusion_full_ep1', 'diffusion_split_ep0.5']
+    assert bench.comparison_list(systems) == [('diffusion_full_ep0.5', 'baseline_ar_ep0.5_greedy'),
+                                              ('diffusion_full_ep1', 'baseline_ar_ep1_greedy'),
+                                              ('diffusion_split_ep0.5', 'baseline_ar_ep0.5_greedy'),
+                                              ('diffusion_split_ep0.5', 'diffusion_full_ep0.5')]
     main = [{'prompt_id': 0, 'visible': [1, 2], 'ended': True}, {'prompt_id': 1, 'visible': [3, 4], 'ended': False}]
     extra = [{'prompt_id': 0, 'visible': [1, 2]}]
     metrics = bench.diversity_metrics(main, extra)

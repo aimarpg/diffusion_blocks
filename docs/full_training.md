@@ -1,23 +1,24 @@
-# Full 30-layer training experiment
+# Experimento de entrenamiento completo con 30 capas
 
-This experiment trains from scratch with the SmolLM2-135M dimensions: 30 layers,
-width 576, MLP 1536, 9 attention heads, 3 KV heads and vocabulary 49152.
-The baseline has one 30-layer stack. Each diffusion model has three independent
-10-layer blocks. Their adapters add parameters: baseline has 134,515,008 total
-parameters and diffusion has 144,628,992. The random, tied embedding/output table
-is frozen in all variants. No pretrained SmolLM2 weights are imported.
+Este experimento entrena desde cero con las dimensiones de SmolLM2-135M: 30 capas,
+ancho 576, MLP 1536, 9 cabezas de atención, 3 cabezas KV y vocabulario de 49152 tokens.
+El baseline tiene una pila de 30 capas. Cada modelo de difusión tiene tres bloques
+independientes de 10 capas. Sus adaptadores añaden parámetros: el baseline tiene
+134.515.008 parámetros en total y cada modelo de difusión, 144.628.992. La tabla
+aleatoria compartida entre embeddings y salida permanece congelada en todas las
+variantes. No se importan pesos preentrenados de SmolLM2.
 
-The three configs are `configs/e/full_baseline.yaml`,
-`configs/e/full_diffusion_original.yaml`, and `configs/e/full_diffusion_adjusted.yaml`.
-The diffusion noise configurations are preserved from D. Original noise is an
-ablation: two blocks previously had zero loss without learning. E records this
-as `inactive_blocks`; it does not abort the experiment for this expected finding.
-Existing probes A/B/C/D are unchanged.
+Las tres configuraciones son `configs/e/full_baseline.yaml`,
+`configs/e/full_diffusion_original.yaml` y `configs/e/full_diffusion_adjusted.yaml`.
+Se conservan las configuraciones de ruido de difusión de D. El ruido original es
+una ablación: anteriormente, dos bloques tenían pérdida cero sin aprender. E registra
+este comportamiento como `inactive_blocks`; no aborta el experimento por este
+hallazgo esperado. Las pruebas A/B/C/D existentes no cambian.
 
-## 1. Environment and offline GPU verification
+## 1. Entorno y verificación de GPU sin conexión
 
-Run commands from the repository root in a CUDA environment. Python 3.11 is the
-recommended installation; Python 3.12 also ran the verification in this workspace.
+Ejecuta los comandos desde la raíz del repositorio en un entorno CUDA. Se recomienda
+Python 3.11; la verificación también se ejecutó con Python 3.12 en este entorno de trabajo.
 
 ```bash
 python -m venv .venv
@@ -29,250 +30,282 @@ python run.py --smoke
 python scripts/train_full.py --phase verify
 ```
 
-`verify` uses the authored byte-token fixture, the full model dimensions, FP16,
-sequence length 256, microbatch 2 and accumulation 8. It performs six optimizer
-attempts per model (two per diffusion block), logs to W&B offline, and checks GPU
-execution/checkpointing without downloading TinyStories. It is not a language
-quality measurement. Its artifacts are `runs/verify_full_*_seed42/`.
+`verify` utiliza los datos de prueba sintéticos con tokens de byte, las dimensiones
+completas del modelo, FP16, longitud de secuencia 256, microlote 2 y acumulación 8.
+Realiza seis intentos de actualización del optimizador por modelo (dos por bloque
+de difusión), registra en W&B sin conexión y comprueba la ejecución en GPU y el
+guardado de checkpoints sin descargar TinyStories. No mide la calidad del lenguaje.
+Sus artefactos se guardan en `runs/verify_full_*_seed42/`.
 
-If a phase was interrupted, repeat its command with `--resume`. New runs refuse
-to overwrite a nonempty output directory. The verification already run in this
-workspace has artifacts; use `--resume` to revisit those outputs.
+Si se interrumpió una fase, repite su comando con `--resume`. Las ejecuciones nuevas
+rechazan sobrescribir un directorio de salida que no esté vacío. La verificación ya
+realizada en este entorno tiene artefactos; utiliza `--resume` para volver a esas salidas.
 
-## 2. Prepare the shared data once
+## 2. Preparar los datos compartidos una sola vez
 
 ```bash
 python scripts/prepare_pilot.py --config configs/datos/prepare_full.yaml
 ```
 
-Preparation downloads/tokenizes 200,000 unique official training stories and
-4,000 unique official validation stories. The first 2,000 validation stories are
-used during training; the next 2,000 are reserved as local `test`. All partitions
-are deduplicated against previously selected partitions. This is an explicit
-local held-out partition of official validation, not an official TinyStories test
-split. It excludes the first 500 validation stories used in D.
+La preparación descarga y tokeniza 200.000 historias únicas del conjunto oficial de
+entrenamiento y 4.000 historias únicas del conjunto oficial de validación. Las primeras
+2.000 historias de validación se utilizan durante el entrenamiento; las siguientes
+2.000 se reservan como `test` local. Se eliminan los duplicados de cada partición
+respecto a las particiones seleccionadas anteriormente. Se trata de una partición
+local reservada explícitamente del conjunto oficial de validación, no de un split
+de test oficial de TinyStories. Excluye las primeras 500 historias de validación
+utilizadas en D.
 
-`data/full_tokens/manifest.json` records resolved dataset/tokenizer commit SHAs,
-counts and SHA256 hashes, including held-out data and tokenizer files. All methods
-use this same cache. Keep the cache/manifest to reproduce the exact data; preparation
-refuses an existing manifest. No frozen splits module is changed.
+`data/full_tokens/manifest.json` registra los SHA de los commits resueltos del dataset
+y del tokenizer, los recuentos y los hashes SHA256, incluidos los datos reservados y
+los archivos del tokenizer. Todos los métodos utilizan esta misma caché. Conserva
+la caché y el manifiesto para reproducir los datos exactos; la preparación rechaza
+una salida con un manifiesto existente. No se modifica el módulo de splits congelados.
 
-## 3. Calibrate with real data
+## 3. Calibrar con datos reales
 
 ```bash
 python scripts/train_full.py --phase calibrate
 ```
 
-Runs the three models sequentially, at the training batch/context settings, for
-up to 42 updates or 240 training seconds each. Reports are in
-`runs/calibrate_full_*_seed42/report.json`. Inspect `profile`,
-`training_tokens_per_second`, memory peaks, `skipped_updates`, initial block
-losses and actual `updates_per_block`. Profiling excludes the first 12 updates;
-allocated/reserved peaks include training and validation after initial evaluation.
-Initial evaluation and checkpoint writes are not optimizer throughput.
+Ejecuta los tres modelos secuencialmente, con los ajustes de lote y contexto del
+entrenamiento, hasta 42 actualizaciones o 240 segundos de entrenamiento por modelo.
+Los informes se guardan en `runs/calibrate_full_*_seed42/report.json`. Revisa `profile`,
+`training_tokens_per_second`, los picos de memoria, `skipped_updates`, las pérdidas
+iniciales de los bloques y las actualizaciones reales de `updates_per_block`. La
+medición de rendimiento excluye las primeras 12 actualizaciones; los picos de memoria
+asignada y reservada incluyen entrenamiento y validación después de la evaluación
+inicial. La evaluación inicial y la escritura de checkpoints no forman parte de la
+medición de rendimiento del optimizador.
 
-The effective batch is 2 sequences × 8 accumulated microbatches = 16 sequences per
-optimizer attempt, except a partial batch at an epoch boundary. Gradients are
-weighted by valid token counts, so padding and partial batches do not distort the
-objective. An attempt selects one diffusion block; the next attempt selects the
-next block. Initial FP16 loss scale is configurable and defaults to 1024.
+El lote efectivo es de 2 secuencias × 8 microlotes acumulados = 16 secuencias por
+intento de actualización del optimizador, salvo los lotes parciales al final de una
+época. Los gradientes se ponderan por el número de tokens válidos, para que el relleno
+y los lotes parciales no distorsionen el objetivo. Cada intento selecciona un bloque
+de difusión; el siguiente intento selecciona el siguiente bloque. La escala inicial
+de pérdida en FP16 es configurable y su valor predeterminado es 1024.
 
-If memory is tight, lower microbatch and increase accumulation proportionally in
-all three configs. Keep the same effective batch. Rerun calibration under a new
-output name (change the experiment name in the configs), because it affects
-throughput. The current `profile_warmup_steps` is only a profiling exclusion;
-`lr_warmup_updates` implements actual LR warmup, independently per optimizer.
+Si falta memoria, reduce el microlote y aumenta proporcionalmente la acumulación en
+las tres configuraciones. Mantén el mismo lote efectivo. Repite la calibración con
+un nombre de salida nuevo (cambia el nombre del experimento en las configuraciones),
+ya que esto afecta al rendimiento. El parámetro actual `profile_warmup_steps` solo
+excluye pasos de la medición de rendimiento; `lr_warmup_updates` implementa el
+calentamiento real de la tasa de aprendizaje, de forma independiente por optimizador.
 
-## 4. Train all three variants
+## 4. Entrenar las tres variantes
 
-Course-budget run, first seed:
+Ejecución con el presupuesto del curso y la primera semilla:
 
 ```bash
 python scripts/train_full.py --phase train
 ```
 
-This uses up to 30,000 optimizer attempts or 900 cumulative training-phase seconds
-per model, whichever comes first. Validation and periodic checkpoint writes count
-against that training time. Setup/initial evaluation and finalization are additional
-costs. `presupuesto.total_seconds` is a reported 1,200-second pipeline criterion,
-not a watchdog or a guarantee of T4 compliance. W&B shutdown and process imports
-also require wall-clock measurement. This workstation is not a T4.
+Utiliza hasta 30.000 intentos de actualización del optimizador o 900 segundos acumulados
+de la fase de entrenamiento por modelo, lo que ocurra primero. La validación y la
+escritura periódica de checkpoints cuentan dentro de ese tiempo. La preparación,
+la evaluación inicial y la finalización añaden tiempo adicional.
+`presupuesto.total_seconds` es un criterio de 1.200 segundos para el pipeline que se
+incluye en el informe; no es un mecanismo de interrupción ni una garantía de cumplir
+el límite en T4. El cierre de W&B y las importaciones del proceso también requieren
+medición del tiempo real transcurrido. Esta estación de trabajo no es una T4.
 
-For a longer exploratory run on the workstation:
+Para una ejecución exploratoria más larga en la estación de trabajo:
 
 ```bash
 python scripts/train_full.py --phase train --budget extended
 ```
 
-The explicit extended preset allows 3,600 training seconds per model and reports
-against a 4,500-second total criterion. **This preset exceeds the course 20-minute
-budget** and uses separate `*_extended` output directories. It starts a separate
-experiment from scratch; it does not automatically continue course-budget weights.
-Budget values and seeds are in `configs/e/full_experiment.yaml`.
+El preset explícito `extended` permite 3.600 segundos de entrenamiento por modelo y
+compara el tiempo total con un criterio de 4.500 segundos. **Este preset supera el
+presupuesto de 20 minutos del curso** y utiliza directorios de salida separados
+`*_extended`. Inicia un experimento independiente desde cero; no continúa
+automáticamente los pesos de la ejecución con presupuesto del curso. Los presupuestos
+y las semillas están en `configs/e/full_experiment.yaml`.
 
-Before the main run, use calibration throughput to choose a suitable `max_steps`
-in each model config. The default 30,000 is a ceiling and LR scheduling horizon,
-not a promise that it will be reached. LR warms up for 100 successful updates per
-optimizer and decays by cosine toward 10% of its initial value over that horizon.
-With a time-limited run, the schedule may stop before reaching its minimum. If you
-choose different step ceilings for equal-time runs, record those choices.
+Antes de la ejecución principal, utiliza el rendimiento medido en la calibración para
+elegir un `max_steps` adecuado en la configuración de cada modelo. El valor predeterminado
+de 30.000 es un límite y el horizonte del programa de la tasa de aprendizaje, no una
+garantía de alcanzarlo. La tasa de aprendizaje aumenta gradualmente durante las
+primeras 100 actualizaciones exitosas por optimizador y después decae con un coseno
+hasta el 10 % de su valor inicial a lo largo de ese horizonte. En una ejecución limitada
+por tiempo, el programa puede detenerse antes de alcanzar su mínimo. Si eliges límites
+de pasos diferentes para ejecuciones con el mismo tiempo, registra esas decisiones.
 
-For three training seeds (42, 43, 44):
+Para tres semillas de entrenamiento (42, 43, 44):
 
 ```bash
 python scripts/train_full.py --phase train --budget extended --all-seeds
 ```
 
-This launches nine runs sequentially on one GPU. Use the first seed to establish
-that the setup works before spending the larger budget. Training uses W&B offline
-by default; offline runs are real logged experiments. To upload them:
+Esto lanza nueve ejecuciones secuenciales en una GPU. Utiliza la primera semilla para
+comprobar que la configuración funciona antes de consumir el presupuesto mayor.
+El entrenamiento utiliza W&B sin conexión de forma predeterminada; estas ejecuciones
+son experimentos reales registrados. Para subirlas:
 
 ```bash
 wandb login
 wandb sync wandb/offline-run-*
 ```
 
-For online logging, set `wandb.modo: online` in the model configs before starting.
+Para registrar en línea, establece `wandb.modo: online` en las configuraciones de los
+modelos antes de empezar.
 
-## 5. Resume safely
+## 5. Reanudar de forma segura
 
-Repeat the same launcher command with `--resume`:
+Repite el mismo comando de lanzamiento con `--resume`:
 
 ```bash
 python scripts/train_full.py --phase train --budget extended --resume
 python scripts/train_full.py --phase train --budget extended --all-seeds --resume
 ```
 
-Existing checkpoints continue; variants without checkpoints start normally. Runs
-already at the step/time ceiling perform no further optimizer updates. Configs,
-seed, architecture, data hashes, GPU model and PyTorch version are checked before
-continuation. Exact cross-machine or cross-version reproducibility is not promised.
-Each resumed invocation opens a W&B run with the same experiment name and continues
-global step numbering; local `steps.jsonl` is reconciled to the committed checkpoint.
+Se continúa desde los checkpoints existentes; las variantes sin checkpoint empiezan
+normalmente. Las ejecuciones que ya alcanzaron el límite de pasos o tiempo no realizan
+más actualizaciones del optimizador. Antes de continuar se comprueban la configuración,
+la semilla, la arquitectura, los hashes de los datos, el modelo de GPU y la versión de
+PyTorch. No se garantiza reproducibilidad exacta entre máquinas o versiones diferentes.
+Cada invocación reanudada abre una ejecución de W&B con el mismo nombre de experimento
+y continúa la numeración global de pasos; el archivo local `steps.jsonl` se concilia
+con el checkpoint guardado.
 
-A checkpoint restores model, AdamW states, scaler, successful update/token counts,
-next active block, RNG, current epoch permutation/cursor and the generator for the
-next epoch. LR is derived from successful update counts. Mid-update interruption
-returns to the last committed optimizer boundary; uncheckpointed work is repeated.
-`num_workers` must remain zero for this stream implementation.
+Un checkpoint restaura el modelo, los estados de AdamW, el escalador, los recuentos de
+actualizaciones exitosas y tokens, el siguiente bloque activo, el estado del generador
+de números aleatorios (RNG), la permutación y el cursor de la época actual, y el generador
+para la siguiente época. La tasa de aprendizaje se deriva del número de actualizaciones
+exitosas. Una interrupción a mitad de una actualización vuelve al último punto guardado
+entre actualizaciones del optimizador; se repite el trabajo no guardado. `num_workers`
+debe permanecer en cero para esta implementación del flujo de datos.
 
-To give the *same* run more time after reaching its time cap, increase
-`max_train_seconds` and `total_seconds` in the selected suite budget and resume with
-the same phase/budget/seed. Keep `max_steps` and all scientific settings unchanged;
-changing the scheduling horizon is deliberately rejected on resume.
+Para dar más tiempo a la *misma* ejecución después de alcanzar su límite temporal,
+aumenta `max_train_seconds` y `total_seconds` en el presupuesto seleccionado de la
+suite y reanuda con la misma fase, presupuesto y semilla. Mantén `max_steps` y todos
+los ajustes científicos sin cambios; la reanudación rechaza deliberadamente los
+cambios en el horizonte del programa de la tasa de aprendizaje.
 
-A standalone config can also use the normal entry point:
+También se puede utilizar una configuración independiente con el punto de entrada habitual:
 
 ```bash
 python run.py --config configs/e/full_baseline.yaml
 python run.py --config configs/e/full_baseline.yaml --resume runs/full_baseline/last.pt
 ```
 
-Standalone outputs differ from suite outputs (`runs/full_baseline` versus
-`runs/full_baseline_seed42`). Use the suite consistently for the default evaluation.
+Las salidas independientes difieren de las de la suite (`runs/full_baseline` frente a
+`runs/full_baseline_seed42`). Utiliza la suite de forma consistente para la evaluación
+predeterminada.
 
-## 6. Compare held-out losses and generated text
+## 6. Comparar las pérdidas en datos reservados y el texto generado
 
-Start with the quick evaluation of the corresponding trained preset:
+Empieza con la evaluación rápida del preset con el que se haya entrenado:
 
 ```bash
 python scripts/evaluate_full.py --quick
 python scripts/evaluate_full.py --budget extended --quick
 ```
 
-Choose the command matching the training budget. Quick mode uses ten held-out
-story prefixes, 48 continuation tokens, one generation seed and 16 test batches.
-It is a preview, not the final comparison.
+Elige el comando que corresponda al presupuesto de entrenamiento. El modo rápido
+utiliza diez prefijos de historias reservadas, 48 tokens de continuación, una semilla
+de generación y 16 lotes de test. Es una evaluación preliminar, no la comparación final.
 
-Full evaluation:
+Evaluación completa:
 
 ```bash
 python scripts/evaluate_full.py
 python scripts/evaluate_full.py --budget extended
 ```
 
-Full evaluation uses 100 fixed prefixes from different reserved stories, 128 new
-tokens and three generation seeds per diffusion model. The baseline is greedy and
-is generated once per prompt, because its output is seed-independent. Diffusion
-is stochastic through its initial noise; it uses eight Euler steps per block,
-clamping and final-denoiser decoding. The sampler currently computes a fixed token
-budget; visible continuations are truncated at the first EOS and that position is
-recorded. Latency counts all computed tokens, including tokens beyond EOS.
+La evaluación completa utiliza 100 prefijos fijos de distintas historias reservadas,
+128 tokens nuevos y tres semillas de generación por modelo de difusión. El baseline
+utiliza selección voraz y se genera una vez por prompt, porque su salida no depende de
+la semilla. La difusión es estocástica por su ruido inicial; utiliza ocho pasos de
+Euler por bloque, recorte de valores (clamping) y decodificación de la predicción final
+del denoiser. El sampler calcula actualmente un número fijo de tokens; las continuaciones
+visibles se truncan en el primer EOS y se registra esa posición. La latencia incluye
+todos los tokens calculados, también los posteriores a EOS.
 
-To evaluate all training seeds, add `--all-seeds`. To resume an interrupted
-evaluation without regenerating completed samples, repeat the exact command with
-`--resume`. Checkpoint SHA256 checks prevent mixing generations from changed
-weights. Full diffusion evaluation can take substantially longer than training:
-there is no KV cache and each token requires multiple denoiser passes. Evaluation
-has its own budget and is outside the training budget.
+Para evaluar todas las semillas de entrenamiento, añade `--all-seeds`. Para reanudar
+una evaluación interrumpida sin regenerar las muestras completadas, repite exactamente
+el mismo comando con `--resume`. Las comprobaciones SHA256 de los checkpoints impiden
+mezclar generaciones de pesos diferentes. La evaluación completa de difusión puede
+tardar bastante más que el entrenamiento: no hay caché KV y cada token requiere varias
+pasadas del denoiser. La evaluación tiene su propio presupuesto y queda fuera del
+presupuesto de entrenamiento.
 
-Default FP32 outputs are in `runs/full_evaluation_fp32/`, with `_extended`, `_all_seeds` and
-`_quick` suffixes when selected:
+Las salidas FP32 predeterminadas se guardan en `runs/full_evaluation_fp32/`, con los
+sufijos `_extended`, `_all_seeds` y `_quick` cuando se seleccionan:
 
-| Artifact | Content |
+| Artefacto | Contenido |
 | --- | --- |
-| `summary.json` | Per-model held-out metrics, repetition, empty outputs and generation throughput |
-| `generations.jsonl` | Prompt, continuation, raw token IDs, model, seed, timing and first EOS |
-| `blind_ratings.csv` | Anonymous, deterministically shuffled samples and blank human ratings |
-| `blind_key.json` | Mapping from anonymous IDs to model and seed; withhold from raters |
-| `prompts.json` | Exact shared token prefixes |
-| `checkpoint_hashes.json` | Exact checkpoint identities for evaluation/resume |
-| `config.json` | Resolved evaluation settings |
+| `summary.json` | Métricas por modelo en datos reservados, repetición, salidas vacías y rendimiento de generación |
+| `generations.jsonl` | Prompt, continuación, IDs de tokens sin procesar, modelo, semilla, tiempos y primer EOS |
+| `blind_ratings.csv` | Muestras anónimas barajadas de forma determinista y campos vacíos para valoraciones humanas |
+| `blind_key.json` | Correspondencia de IDs anónimos con modelo y semilla; no mostrar a los evaluadores |
+| `prompts.json` | Prefijos exactos de tokens compartidos |
+| `checkpoint_hashes.json` | Identidades exactas de los checkpoints para evaluar o reanudar |
+| `config.json` | Ajustes de evaluación resueltos |
 
-Rate coherence, grammar, relevance and story consistency on one agreed scale
-before opening the key. Finish/resume generation before entering ratings, since
-resuming rebuilds the rating template. Compare the same prompt IDs across models;
-multiple diffusion seeds are repeated samples, not independent training runs.
+Valora coherencia, gramática, pertinencia y consistencia de la historia con una escala
+acordada antes de abrir la clave. Termina o reanuda la generación antes de introducir
+valoraciones, ya que la reanudación reconstruye la plantilla. Compara los mismos IDs
+de prompt entre modelos; las distintas semillas de difusión son muestras repetidas,
+no entrenamientos independientes.
 
-Baseline CE/perplexity is a next-token likelihood metric. Diffusion block losses
-are denoising metrics and are not comparable to baseline perplexity or directly
-across different noise distributions. `loss_sigma_max` is only an approximate,
-optimistic diagnostic, not an equivalent likelihood. Keep blind output ratings
-and generation efficiency central to the cross-method comparison.
+La entropía cruzada (CE) y la perplejidad del baseline miden la verosimilitud del siguiente
+token. Las pérdidas de los bloques de difusión son métricas de eliminación de ruido y
+no son comparables con la perplejidad del baseline ni directamente entre distribuciones
+de ruido diferentes. `loss_sigma_max` es solo un diagnóstico aproximado y optimista,
+no una verosimilitud equivalente. La comparación entre métodos debe centrarse en las
+valoraciones ciegas de las salidas y la eficiencia de generación.
 
-## Training artifacts and interpretation
+## Artefactos de entrenamiento e interpretación
 
-Each run contains `config.json`, `steps.jsonl`, `report.json`, `last.pt` and `best.pt`.
-`last.pt` supports resume in its original output directory. `best.pt` is selected
-by validation baseline CE or diffusion `loss_sigma_max`, respectively, and is for
-inference/evaluation. Both contain full optimizer state and can consume several GB
-per run; reserve disk space for all seeds. Model weights in Git remain ignored.
+Cada ejecución contiene `config.json`, `steps.jsonl`, `report.json`, `last.pt` y `best.pt`.
+`last.pt` permite reanudar en su directorio de salida original. `best.pt` se selecciona
+según la CE de validación del baseline o `loss_sigma_max` de difusión, respectivamente,
+y se utiliza para inferencia y evaluación. Ambos contienen el estado completo del
+optimizador y pueden ocupar varios GB por ejecución; reserva espacio en disco para
+todas las semillas. Los pesos de los modelos siguen excluidos de Git.
 
-Report quality at the same time budget alongside tokens and updates per block.
-Equal attempts are not equal layer updates: one baseline update trains 30 layers,
-whereas one diffusion update trains 10. The default experiment uses equal maximum
-training-phase time but can also stop at the step ceiling. `report.json` records
-actual exposure, completion and timing, rather than claiming convergence.
+Presenta la calidad con el mismo presupuesto temporal junto con los tokens y las
+actualizaciones por bloque. El mismo número de intentos no implica el mismo número de
+actualizaciones por capa: una actualización del baseline entrena 30 capas, mientras
+que una de difusión entrena 10. El experimento predeterminado utiliza el mismo tiempo
+máximo de la fase de entrenamiento, pero también puede detenerse al alcanzar el límite
+de pasos. `report.json` registra la exposición real a los datos, la finalización y los
+tiempos, sin afirmar que se haya alcanzado la convergencia.
 
-The experiment preserves the frozen codebook and original/adjusted schedules.
-Changing embeddings or choosing a better schedule after inspecting held-out output
-would require a new experiment, with validation used for tuning and test reserved
-for final evaluation. Scientific interpretation and the course discussion remain
-work for the project authors.
+El experimento conserva el codebook congelado y las programaciones de ruido original
+y ajustada. Cambiar los embeddings o elegir una programación mejor después de examinar
+las salidas de datos reservados requeriría un nuevo experimento, utilizando validación
+para el ajuste y reservando test para la evaluación final. La interpretación científica
+y la discusión del curso siguen siendo responsabilidad de los autores del proyecto.
 
-## Implementation verification (1 November 2026)
+## Verificación de la implementación (1 de noviembre de 2026)
 
-On RTX 5000 Ada 32 GB, Python 3.12 and pinned PyTorch 2.5.1:
+En RTX 5000 Ada de 32 GB, Python 3.12 y PyTorch 2.5.1 con versión fijada:
 
-- 26 tests passed, including exact interrupted/uninterrupted CPU and CUDA FP16
-  training for both methods, token-weighted accumulation, reserved-data integrity,
-  evaluation resume and recovery from a torn training log.
-- Existing CPU `--smoke` passed; reproducibility checker scored 97/100.
-- All three 30-layer variants ran six FP16 optimizer attempts at sequence length
-  256 and effective batch 16 using offline fixture data. Baseline applied six
-  updates; both diffusion variants applied two updates to each block. None skipped
-  updates. Peak allocated memory was approximately 3.0 GB baseline and 2.7 GB
-  diffusion. These figures do not replace calibration on real tokenized data.
-- Full TinyStories cache preparation and longer E training were not launched.
-  Full-architecture T4 course-budget compliance remains unmeasured.
+- Pasaron 26 tests, incluidos los de equivalencia exacta entre entrenamiento interrumpido
+  y continuo en CPU y CUDA FP16 para ambos métodos, acumulación ponderada por tokens,
+  integridad de datos reservados, reanudación de evaluación y recuperación de un registro
+  de entrenamiento con escritura incompleta.
+- Pasó el `--smoke` existente en CPU; el comprobador de reproducibilidad obtuvo 97/100.
+- Las tres variantes de 30 capas ejecutaron seis intentos de actualización del optimizador
+  en FP16 con longitud de secuencia 256 y lote efectivo 16, utilizando datos sintéticos
+  sin conexión. El baseline aplicó seis actualizaciones; ambas variantes de difusión
+  aplicaron dos por bloque. Ninguna omitió actualizaciones. El pico de memoria asignada
+  fue aproximadamente de 3,0 GB para el baseline y 2,7 GB para difusión. Estas cifras
+  no sustituyen la calibración con datos reales tokenizados.
+- No se lanzaron la preparación completa de la caché de TinyStories ni el entrenamiento
+  prolongado de E. Sigue sin medirse el cumplimiento del presupuesto del curso en T4
+  con la arquitectura completa.
 
-## Train through all 200,000 stories
+## Entrenar con las 200.000 historias completas
 
-The `extended` preset has a one-hour training cap **per variant** (roughly three
-hours across the three sequential runs, plus setup/finalization), and also stops
-at its configured step ceiling. It does not guarantee dataset coverage.
+El preset `extended` tiene un límite de una hora de entrenamiento **por variante**
+(unas tres horas entre las tres ejecuciones secuenciales, más preparación y finalización)
+y también se detiene al alcanzar el límite de pasos configurado. No garantiza recorrer
+todo el dataset.
 
-To process every training window once per model, use the dataset preset:
+Para procesar cada ventana de entrenamiento una vez por modelo, utiliza el preset `dataset`:
 
 ```bash
 python scripts/train_full.py --phase train --budget dataset
@@ -281,53 +314,57 @@ python scripts/evaluate_full.py --budget dataset --quick
 python scripts/evaluate_full.py --budget dataset
 ```
 
-The second command is only needed to resume an interruption. This preset has no
-time cutoff. It derives the number of updates from the actual tokenized windows,
-microbatch size and accumulation, overriding the ordinary `max_steps` ceiling.
-Every window from the selected 200,000 training stories is visited once; the last
-partial accumulation ends at the epoch boundary instead of repeating examples.
-The LR horizon uses this derived update count. `report.json` includes
-`training_windows`, `target_steps` and `epochs_completed`.
+El segundo comando solo es necesario para reanudar una interrupción. Este preset no
+tiene límite temporal. Deriva el número de actualizaciones de las ventanas tokenizadas
+reales, el tamaño del microlote y la acumulación, sustituyendo el límite habitual de
+`max_steps`. Cada ventana de las 200.000 historias de entrenamiento seleccionadas se
+visita una vez; la última acumulación parcial termina al final de la época en lugar
+de repetir ejemplos. El horizonte de la tasa de aprendizaje utiliza este número de
+actualizaciones derivado. `report.json` incluye `training_windows`, `target_steps` y
+`epochs_completed`.
 
-Diffusion retains round-robin block training: the model collectively processes
-one full dataset pass, and each block receives about one-third of its batches.
-This is equal dataset exposure per model, not a complete pass per block. FP16
-skipped optimizer updates remain reported separately from data coverage.
+La difusión conserva el entrenamiento rotatorio de bloques: el modelo en conjunto
+realiza una pasada completa por el dataset y cada bloque recibe aproximadamente un
+tercio de sus lotes. Esto iguala la exposición al dataset por modelo, no supone una
+pasada completa por bloque. Las actualizaciones del optimizador omitidas en FP16
+siguen registrándose por separado de la cobertura de datos.
 
-`configs/e/full_experiment.yaml` sets `budgets.dataset.epochs: 1`. Increase that value
-**before starting** for additional passes; changing it on resume is rejected since
-it changes the LR horizon. Add `--all-seeds` for the three configured training
-seeds. Outputs use the `_dataset` suffix, separate from course/extended runs.
+`configs/e/full_experiment.yaml` establece `budgets.dataset.epochs: 1`. Aumenta ese valor
+**antes de empezar** para realizar más pasadas; cambiarlo al reanudar se rechaza porque
+modifica el horizonte de la tasa de aprendizaje. Añade `--all-seeds` para las tres
+semillas de entrenamiento configuradas. Las salidas utilizan el sufijo `_dataset`,
+separado de las ejecuciones con presupuesto del curso o `extended`.
 
-Actual duration depends on the number of tokenized windows and measured speed;
-200,000 stories do not mean 200,000 optimizer updates. Use real-data calibration
-to estimate runtime. This mode can exceed the course's 20-minute requirement and
-is for the requested full-dataset experiment.
+La duración real depende del número de ventanas tokenizadas y de la velocidad medida;
+200.000 historias no equivalen a 200.000 actualizaciones del optimizador. Utiliza la
+calibración con datos reales para estimar el tiempo. Este modo puede superar el requisito
+de 20 minutos del curso y está destinado al experimento solicitado con el dataset completo.
 
-Epoch-mode verification: 28 tests pass, including full window coverage without
-repetition, partial final batches and exact resume for both model methods.
+Verificación del modo por épocas: pasan 28 tests, incluidos los de cobertura completa
+de ventanas sin repetición, lotes finales parciales y reanudación exacta para ambos métodos.
 
-## Compare microbatch 32 versus 48
+## Comparar microlotes de 32 y 48
 
 ```bash
 python scripts/benchmark_batches.py
 ```
 
-This runs six calibrations sequentially: all three variants at microbatch 32,
-then all three at 48, using accumulation 1. Candidates are declared in
-`configs/e/batch_calibration.yaml`; training YAMLs and previous calibration outputs
-are not modified. Each child process starts with a fresh CUDA context, so a failed
-or out-of-memory candidate does not contaminate the following measurements.
-Each run uses the regular calibration budget (42 update attempts / 240 seconds),
-excluding the first 12 attempts from reported throughput.
+Ejecuta seis calibraciones secuenciales: las tres variantes con microlote 32 y después
+las tres con 48, utilizando acumulación 1. Los candidatos se declaran en
+`configs/e/batch_calibration.yaml`; no se modifican los YAML de entrenamiento ni las
+salidas de calibraciones anteriores. Cada proceso hijo comienza con un contexto CUDA
+nuevo, de modo que un candidato fallido o sin memoria no contamine las mediciones
+siguientes. Cada ejecución utiliza el presupuesto de calibración habitual (42 intentos
+de actualización / 240 segundos), excluyendo los primeros 12 intentos del rendimiento
+registrado.
 
-The final table shows tokens/second, allocated/reserved GiB and skipped updates.
-Results and checkpoints are under `runs/batch_calibration/`, with a combined
-`comparison.json`. A failed candidate is marked `failed`; incomplete measurement
-or skipped updates are marked `check` and should not be declared the winner.
-Compare batch sizes within the same model variant. Throughput is computed from
-valid tokens; effective batches differ (32 versus 48), so this is a performance
-benchmark, not evidence of equivalent learning quality.
+La tabla final muestra tokens por segundo, GiB asignados y reservados, y actualizaciones
+omitidas. Los resultados y checkpoints están en `runs/batch_calibration/`, con un
+`comparison.json` conjunto. Un candidato fallido se marca como `failed`; las mediciones
+incompletas o con actualizaciones omitidas se marcan como `check` y no deben declararse
+ganadoras. Compara tamaños de lote dentro de la misma variante. El rendimiento se
+calcula con tokens válidos; los lotes efectivos difieren (32 frente a 48), por lo que
+se trata de una prueba de rendimiento, no de evidencia de calidad de aprendizaje equivalente.
 
 ```bash
 python scripts/benchmark_batches.py --report-only
@@ -335,119 +372,138 @@ python scripts/benchmark_batches.py --resume
 python scripts/benchmark_batches.py --dry-run
 ```
 
-The first command redisplays recorded results; the second continues interrupted
-runs and skips completed ones; the third previews the six configurations without
-training. A candidate that repeatedly fails with OOM needs a smaller batch, not
-repeated resumes. After selecting a batch that fits and performs well across all
-three models, set its `datos.batch_size` and
-`entrenamiento.gradient_accumulation_steps: 1` in all three main model configs
-before starting full training. The benchmark does not change these settings.
+El primer comando vuelve a mostrar los resultados registrados; el segundo continúa
+las ejecuciones interrumpidas y omite las completadas; el tercero muestra las seis
+configuraciones sin entrenar. Un candidato que falla repetidamente por falta de memoria
+(OOM) necesita un lote menor, no reanudaciones repetidas. Después de seleccionar un lote
+que quepa en memoria y funcione bien en los tres modelos, establece `datos.batch_size`
+y `entrenamiento.gradient_accumulation_steps: 1` en las tres configuraciones principales
+antes de iniciar el entrenamiento completo. La prueba de rendimiento no cambia estos ajustes.
 
+## Corrección de la precisión de generación
 
-## Generation precision correction
-
-The full evaluator initially enabled FP16 autocast for generation. Probe D's
-sampler ran in FP32, so this introduced an unnecessary evaluation difference.
-`configs/evaluacion/evaluate_full.yaml` now uses `precision: fp32` and the separate output
-root `runs/full_evaluation_fp32`. Training precision and checkpoints are unchanged;
-held-out loss evaluation already used FP32. The previous FP16 configuration was removed
-(it remains in git history); existing evaluation artifacts are preserved.
+El evaluador completo activaba inicialmente autocast FP16 para generar. El sampler de
+la prueba D funcionaba en FP32, por lo que esto introducía una diferencia innecesaria
+en la evaluación. `configs/evaluacion/evaluate_full.yaml` utiliza ahora `precision: fp32` y la raíz
+de salida independiente `runs/full_evaluation_fp32`. La precisión del entrenamiento y
+los checkpoints no cambian; la evaluación de pérdida en datos reservados ya utilizaba
+FP32. La configuración FP16 anterior se conserva en el historial de Git y los
+artefactos de evaluación siguen en sus rutas originales.
 
 ```bash
 python scripts/evaluate_full.py --budget dataset --quick
 ```
 
-The rerun uses the same checkpoints, prompts, seeds, noise intervals and sampler
-steps. Its outputs are under `runs/full_evaluation_fp32_dataset_quick/`. This
-isolates generation precision; it does not by itself establish that precision
-caused differences in perceived quality. FP32 matches D's arithmetic setting but
-does not match D's different prompt set or smaller trained architecture.
+La nueva ejecución utiliza los mismos checkpoints, prompts, semillas, intervalos de
+ruido y pasos del sampler. Sus salidas están en
+`runs/full_evaluation_fp32_dataset_quick/`. Esto aísla la precisión de generación;
+por sí solo no demuestra que la precisión causara diferencias en la calidad percibida.
+FP32 coincide con la precisión aritmética de D, pero no iguala su conjunto de prompts
+diferente ni su arquitectura entrenada más pequeña.
 
-The FP32 quick rerun completed all 30 generations with identical checkpoint
-hashes, prompts and other evaluation settings. Exact generated-token comparison:
-baseline 10/10 unchanged; adjusted diffusion 10/10 unchanged; original diffusion
-9/10 unchanged (prompt_id 8 changed). Results are in
-`runs/full_evaluation_fp32_dataset_quick/precision_comparison.json`. This check
-isolates arithmetic precision for these samples; it is not a general assessment
-of precision effects or a comparison against D checkpoints.
+La nueva evaluación rápida en FP32 completó las 30 generaciones con hashes de checkpoints,
+prompts y demás ajustes de evaluación idénticos. La comparación exacta de tokens generados
+dio estos resultados: baseline 10/10 sin cambios; difusión ajustada 10/10 sin cambios;
+difusión original 9/10 sin cambios (cambió `prompt_id` 8). Los resultados están en
+`runs/full_evaluation_fp32_dataset_quick/precision_comparison.json`. Esta comprobación
+aísla la precisión aritmética para estas muestras; no es una evaluación general de sus
+efectos ni una comparación con los checkpoints de D.
 
-## Reevaluate uploaded probe D checkpoints on E's reserved test
+## Reevaluar los checkpoints subidos de la prueba D sobre el test reservado de E
 
 ```bash
 python scripts/evaluate_full.py --config configs/evaluacion/evaluate_probe_d.yaml --quick
 ```
 
-This configuration reads the three original 12-layer checkpoints from
-`runs/Archive/` and writes separate artifacts to
-`runs/probe_d_evaluation_fp32_quick/`. It preserves their training configuration
-and uses E's FP32 quick evaluation: identical test cache, ten 16-token prefixes,
-48 continuation tokens, seed 456, sixteen batches of two sequences, and eight
-Euler steps per diffusion block with clamping. Use `--resume` after interruption.
+Esta configuración lee los tres checkpoints originales de 12 capas de `runs/Archive/`
+y escribe artefactos independientes en `runs/probe_d_evaluation_fp32_quick/`. Conserva
+su configuración de entrenamiento y utiliza la evaluación rápida FP32 de E: la misma
+caché de test, diez prefijos de 16 tokens, 48 tokens de continuación, semilla 456,
+dieciséis lotes de dos secuencias y ocho pasos de Euler por bloque de difusión con
+clamping. Utiliza `--resume` después de una interrupción.
 
-The explicit `external_test_cache` option leaves normal cache-equality checks
-unchanged by default. For external evaluation it instead requires matching dataset
-and tokenizer revisions, token IDs and tokenizer file hashes. It reconstructs
-the checkpoint's training subset from the evaluation cache's training prefix,
-checks its original SHA256, and rejects train/test story overlap. The regular
-loader still validates cache file hashes. This option is intentionally limited
-to training subsets that can be verified as prefixes of the shared cache.
+La opción explícita `external_test_cache` mantiene por defecto las comprobaciones
+habituales de igualdad de caché. Para la evaluación externa exige, en su lugar,
+coincidencia en las revisiones del dataset y del tokenizer, los IDs de tokens y los
+hashes de los archivos del tokenizer. Reconstruye el subconjunto de entrenamiento del
+checkpoint a partir del prefijo de entrenamiento de la caché de evaluación, comprueba
+su SHA256 original y rechaza el solapamiento de historias entre train y test. El
+cargador habitual sigue validando los hashes de los archivos de caché. Esta opción se
+limita deliberadamente a subconjuntos de entrenamiento verificables como prefijos de
+la caché compartida.
 
-Compare with `runs/full_evaluation_fp32_dataset_quick/`, rather than the earlier
-FP16 generation artifacts. D's uploaded artifacts are final checkpoints; E's
-artifacts use best-validation checkpoints. D and E differ in depth (12 versus
-30 layers), training stories (50k versus 200k), updates, batch size and LR schedule.
-Their comparison does not isolate the effect of dataset size. Quick evaluation
-is a preview, and denoising CE is not language-model perplexity. Generation speed
-from separate runs is descriptive, not a controlled inference benchmark.
+Compara con `runs/full_evaluation_fp32_dataset_quick/`, en lugar de los artefactos
+anteriores de generación FP16. Los artefactos subidos de D son checkpoints finales;
+los de E utilizan los mejores checkpoints según validación. D y E difieren en
+profundidad (12 frente a 30 capas), historias de entrenamiento (50.000 frente a 200.000),
+actualizaciones, tamaño de lote y programa de la tasa de aprendizaje. Su comparación
+no aísla el efecto del tamaño del dataset. La evaluación rápida es preliminar y la CE
+de eliminación de ruido no es la perplejidad de un modelo de lenguaje. La velocidad de
+generación de ejecuciones separadas es descriptiva, no una prueba controlada de inferencia.
 
-The completed quick comparison is exported to
-`runs/probe_d_vs_full_dataset_quick/comparison.json` and `comparison.csv`.
-`matched_generations.csv` pairs all six models on each prompt. Exact evaluation
-settings and prompt IDs were checked against the existing E FP32 results before
-combining them; E was not rerun. D baseline CE is 2.83345 (perplexity 17.004),
-versus E CE 1.83563 (perplexity 6.269). Original-noise `loss_sigma_max` is
-4.90488 versus 3.62724; adjusted-noise is 4.35902 versus 3.17702. All 30 D
-continuations completed, and all 32 project tests pass. Generated text still
-requires human assessment. Timing values are descriptive: evaluations ran
-separately, and tests briefly shared the GPU during D evaluation.
+La comparación rápida completada se exporta a
+`runs/probe_d_vs_full_dataset_quick/comparison.json` y `comparison.csv`.
+`matched_generations.csv` empareja los seis modelos para cada prompt. Se comprobaron
+los ajustes exactos de evaluación y los IDs de prompt frente a los resultados FP32
+existentes de E antes de combinarlos; no se volvió a ejecutar E. La CE del baseline
+de D es 2,83345 (perplejidad 17,004), frente a una CE de E de 1,83563 (perplejidad 6,269).
+`loss_sigma_max` con ruido original es 4,90488 frente a 3,62724; con ruido ajustado,
+4,35902 frente a 3,17702. Se completaron las 30 continuaciones de D y pasan los 32 tests
+del proyecto. El texto generado sigue requiriendo evaluación humana. Los tiempos son
+descriptivos: las evaluaciones se ejecutaron por separado y los tests compartieron
+brevemente la GPU durante la evaluación de D.
 
-## Train diffusion blocks one at a time
+## Entrenar los bloques de difusión por fases
 
-The blocks share nothing trainable, so they can be trained in phases: block 0 over
-its data, then block 1, then block 2. Only the active block and its AdamW state stay
-on the GPU; the finished blocks wait on the CPU. Two keys under `entrenamiento`
-control it (missing keys mean the original behaviour, so old checkpoints still resume):
+Los bloques se entrenan en orden. Durante el entrenamiento solo el bloque activo y
+su estado de AdamW permanecen en la GPU. Los bloques terminados pasan a la CPU.
+Las claves de `entrenamiento` regulan el orden y el reparto de los datos. Si faltan,
+se usa el modo intercalado para poder reanudar checkpoints anteriores.
 
-| `block_schedule` | `block_data` | Data per block | Updates |
+| `block_schedule` | `block_data` | Datos por bloque | Actualizaciones |
 |---|---|---|---|
-| `interleaved` (default) | `split` (default) | update k goes to block k % 3: a different third each | as before |
-| `sequential` | `split` | exactly the same updates, in the same order, as `interleaved` | same total |
-| `sequential` | `full` | every block walks the whole epoch in the same order | 3× |
+| `interleaved` (por defecto) | `split` (por defecto) | Cada bloque recibe un tercio distinto, según `k % 3` | Una época en total |
+| `sequential` | `split` | El mismo reparto y orden por bloque que en el modo intercalado | Una época en total |
+| `sequential` | `full` | Cada bloque recorre la época completa en el mismo orden | Una época por bloque |
 
 ```bash
 python scripts/train_full.py --config configs/e/full_sequential.yaml --phase verify
-python scripts/train_full.py --config configs/e/full_sequential.yaml --phase train --budget dataset
+```
+
+Para el entrenamiento completo, prepara primero `data/tinystories_all_tokens` con
+`python scripts/prepare_pilot.py --config configs/prepare_tinystories_all.yaml` si falta
+la caché. La primera etapa entrena un baseline de cuatro capas durante una época sobre
+las primeras 599.749 historias únicas de train, un tercio redondeado hacia abajo de las
+1.799.248 historias de la caché. Exporta el embedding desde `last.pt` al terminar la
+época. Las dos variantes de difusión cargan el mismo codebook congelado con
+normalización por filas. La suite ejecuta `split` y después `full`.
+
+```bash
+python scripts/train_codebook.py --config configs/e/codebook_small_ar_tinystories_third.yaml --resume && \
 python scripts/train_full.py --config configs/e/full_sequential.yaml --phase train --budget dataset --resume
 ```
 
-`configs/e/full_sequential.yaml` runs `configs/e/full_diffusion_sequential_split.yaml` and
-`configs/e/full_diffusion_sequential_full.yaml` (the adjusted diffusion plus these keys).
-Add the same `modelo.codebook` block as in the interleaved run when using an external
-or stage-1 codebook.
+El preset `verify` usa la fixture local y se puede ejecutar antes de tener el codebook.
 
-- Each phase replays the data stream from the start; with `split` the updates that
-  belong to other blocks are skipped without loading them.
-- A time limit (`max_train_seconds`) is split equally between phases.
-- Each phase ends with a validation of its block. Periodic validations during a phase
-  only evaluate the active block (`loss_block_b`). `best.pt` joins, for every block,
-  the weights with its lowest `loss_block_b`; `last.pt` keeps the final weights of
-  all three. The full validation (all blocks and `loss_sigma_max`) runs at the end.
-- `report.json` adds `block_schedule`, `block_data`, the epochs walked by each phase
-  and `training_peak_allocated_bytes` (peak before the final validation).
+- Cada fase comienza desde el principio de la secuencia de lotes. En modo `split`, se
+  saltan las actualizaciones de los otros bloques sin materializar los lotes.
+- Si hay un límite de tiempo en `max_train_seconds`, se reparte por igual entre las fases.
+- La validación periódica y la de fin de fase miden `loss_block_b` para el bloque activo.
+  `best.pt` reúne los mejores pesos de cada bloque y `last.pt` conserva los pesos finales.
+  Al terminar se validan todos los bloques y se registra `loss_sigma_max`.
+- `report.json` añade `block_schedule`, `block_data`, las épocas recorridas en cada fase
+  y `training_peak_allocated_bytes`, medido antes de la validación final.
+- Las variantes `split` y `full` guardan dos estados de cada bloque en `intermediate_blocks/`,
+  al cumplir un tercio y dos tercios de sus intentos de actualización previstos.
+  Al completar el entrenamiento se ensamblan `checkpoint_milestone_01.pt` y
+  `checkpoint_milestone_02.pt` con los pesos de los tres bloques en el mismo hito
+  y sus embeddings compartidos. Cada archivo registra los pasos por bloque en
+  `block_steps`. `last.pt` sigue siendo el checkpoint de reanudación, junto con los
+  archivos intermedios que esa ejecución ya haya producido.
 
-Measured on an RTX 2070 (adjusted diffusion, 30 layers, sequence 256, batch 8, FP16,
-10 updates per block): peak allocated memory 4.57 GB interleaved versus 3.62 GB
-sequential (−21 %), with the same throughput (8.5k tokens/s). The saving is the
-optimizer state and weights of the two idle blocks. The vocabulary logits and the
-2L-long denoiser input are the same in both modes, which is why the peak does not
-drop to one third.
+En una RTX 2070, con ruido ajustado, 30 capas, longitud 256, batch 8, FP16 y 10
+actualizaciones por bloque, el pico de memoria asignada fue de 4,57 GB en modo
+intercalado y 3,62 GB en modo secuencial (−21 %), con el mismo rendimiento
+(8,5 mil tokens/s). El ahorro procede de los pesos y del estado del optimizador de
+los dos bloques inactivos. Los logits del vocabulario y la entrada del denoiser de
+longitud `2L` ocupan la misma memoria en ambos modos.

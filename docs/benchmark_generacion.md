@@ -10,6 +10,20 @@ python scripts/benchmark_generation.py --config configs/evaluacion/benchmark_gen
 python scripts/benchmark_generation.py --config configs/evaluacion/benchmark_generation_d.yaml --report-only
 ```
 
+### Modelos sobre TinyStories completo (E) y sus checkpoints intermedios
+
+```bash
+python scripts/prepare_pilot.py --config configs/prepare_tinystories_all.yaml   # caché idéntica a la del entrenamiento
+python scripts/benchmark_generation.py --config configs/evaluacion/benchmark_generation_e.yaml   # ~6 h en RTX 2070
+```
+
+`configs/evaluacion/benchmark_generation_e.yaml` evalúa el baseline con embeddings entrenables y los dos
+diffusion secuenciales (full y split) en sus checkpoints intermedios. Cada grupo asocia
+*épocas de datos vistas por cada parámetro* → checkpoint. Diffusion se compara de forma pareada con el
+baseline de sus mismas épocas (split al final ↔ baseline a 1/3 ↔ full en el milestone 01).
+`progress.png` muestra Gen PPL y MAUVE frente a esas épocas. `frontier.png` usa el checkpoint final de cada grupo.
+El test sale de `data/tinystories_all_tokens`, así que las cifras no son comparables con las de D.
+
 ## Qué mide
 
 | Métrica | Qué es | Cómo leerla |

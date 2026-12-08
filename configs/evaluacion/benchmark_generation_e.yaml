@@ -1,0 +1,52 @@
+# Benchmark de generación sobre TinyStories completo (scripts/benchmark_generation.py).
+# Mismos prompts, juez, MAUVE y sampler que benchmark_generation_d.yaml; cambian modelos y test.
+# El test sale de data/tinystories_all_tokens (configs/prepare_tinystories_all.yaml): no es el de D.
+# Claves de cada grupo: épocas de datos vistas por cada parámetro -> checkpoint.
+# Baseline: pasos 22806/45612/68100 de 68418 (best ≈ 1 época). Diffusion secuencial: cada milestone
+# guarda los tres bloques a 1/3 y 2/3 de su fase; split da 1/3 de época a cada bloque.
+device: cuda
+cpu_threads: 1
+output: runs/generation_benchmark_e
+data_path: data/tinystories_all_tokens
+prompt_count: 500
+prompt_tokens: 16
+max_new_tokens: 128
+generation_batch_size: 100
+seed: 456
+diversity:
+  seed: 457
+  prompts: 100
+diffusion:
+  steps_per_block: 8
+  clamp: true
+baseline_temperatures: [0.0, 0.7, 0.85, 1.0]
+models:
+  ar:
+    label: autorregresivo (embeddings entrenables)
+    baseline:
+      0.333: models/full_baseline_tinystories_all_trainable_embeddings--checkpoint_step_022806.pt
+      0.667: models/full_baseline_tinystories_all_trainable_embeddings--checkpoint_step_045612.pt
+      1: models/full_baseline_tinystories_all_trainable_embeddings--best.pt
+  seq_full:
+    label: diffusion secuencial, época completa por bloque
+    diffusion:
+      0.333: models/full_diffusion_sequential_full_seed42_dataset--checkpoint_milestone_01.pt
+      0.667: models/full_diffusion_sequential_full_seed42_dataset--checkpoint_milestone_02.pt
+      1: models/full_diffusion_sequential_full_seed42_dataset--best.pt
+  seq_split:
+    label: diffusion secuencial, 1/3 de época por bloque
+    diffusion:
+      0.111: models/full_diffusion_sequential_split_seed42_dataset--checkpoint_milestone_01.pt
+      0.222: models/full_diffusion_sequential_split_seed42_dataset--checkpoint_milestone_02.pt
+      0.333: models/full_diffusion_sequential_split_seed42_dataset--best.pt
+judge:
+  model_id: openai-community/gpt2-large
+  revision: 32b71b12589c2f8d625668d2335a01cac3249519
+  batch_size: 4
+mauve:
+  scaling_factor: 5
+  kmeans_explained_var: 0.9
+  seed: 25
+bootstrap:
+  resamples: 2000
+  seed: 123

@@ -68,7 +68,7 @@ DiffusionBlocks usa tres bloques de diez capas en C, ruido en embeddings, condic
 
 **Decisión de viabilidad:** el embedding y la proyección de salida están ligados y congelados en ambos pilotos C. Los adaptadores añaden parámetros a diffusion. Los informes distinguen parámetros totales y entrenables. Este prototipo no demuestra aún preentrenamiento completo, calidad competitiva ni viabilidad temporal en T4: C debe ejecutarse allí.
 
-La aplicación web y el fine-tuning de checkpoints oficiales quedan pendientes. El servicio heredado es una plantilla y no consume aún los checkpoints de estas pruebas.
+La aplicación web compara los checkpoints entrenados en el proyecto. El fine-tuning de checkpoints oficiales queda pendiente.
 
 ## Estructura
 
@@ -148,3 +148,13 @@ python demo.py --model d-adjusted e-adjusted --prompt "One day, Lily found a shi
 La [guía de la demo](docs/demo_cli.md) explica el uso interactivo, la comparación,
 las semillas, CPU/GPU y cómo guardar ejemplos. Las rutas y valores por defecto
 están en `configs/app/demo.yaml`.
+
+## Comparación de checkpoints en el navegador
+
+```bash
+python -m pip install -r requirements-web.txt
+python -m src.app.serve
+```
+
+Abre la [demo web local](http://127.0.0.1:8000). El comparador descarga al pulsar
+**Compare** los checkpoints seleccionados que falten. Más detalles en la [guía web](docs/web_demo.md).
