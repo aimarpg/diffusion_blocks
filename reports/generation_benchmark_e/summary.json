@@ -1,0 +1,632 @@
+{
+  "systems": [
+    {
+      "system": "human_reference",
+      "codebook": null,
+      "method": "human",
+      "temperature": null,
+      "epochs": null,
+      "samples": 500,
+      "entropy": 4.01231513907309,
+      "distinct_1": 0.05687481213118385,
+      "distinct_2": 0.35197499561466455,
+      "distinct_3": 0.6728608400713723,
+      "repetition_4gram": 0.014073913236553683,
+      "seed_duplicates": null,
+      "mean_length": 126.418,
+      "eos_rate": 0.088,
+      "empty_fraction": 0.0,
+      "seconds_per_sample": 0.0,
+      "mauve": null,
+      "gen_ppl": 7.54409818066315,
+      "gen_ppl_ci95": [
+        7.4020322999186545,
+        7.691012334406496
+      ]
+    },
+    {
+      "system": "baseline_ar_ep0.333_greedy",
+      "codebook": "ar",
+      "method": "baseline",
+      "temperature": 0.0,
+      "epochs": 0.333,
+      "samples": 500,
+      "entropy": 3.7509884827025184,
+      "distinct_1": 0.02581435297111592,
+      "distinct_2": 0.146075161931636,
+      "distinct_3": 0.31361520558572537,
+      "repetition_4gram": 0.09086490785115672,
+      "seed_duplicates": null,
+      "mean_length": 125.744,
+      "eos_rate": 0.146,
+      "empty_fraction": 0.0,
+      "seconds_per_sample": 0.14443974010599778,
+      "mauve": 0.9120361432458086,
+      "gen_ppl": 4.403780925091699,
+      "gen_ppl_ci95": [
+        4.335475292233078,
+        4.472746601447737
+      ]
+    },
+    {
+      "system": "baseline_ar_ep0.333_t0.7",
+      "codebook": "ar",
+      "method": "baseline",
+      "temperature": 0.7,
+      "epochs": 0.333,
+      "samples": 500,
+      "entropy": 3.893579061252218,
+      "distinct_1": 0.03620498175471997,
+      "distinct_2": 0.2417879417879418,
+      "distinct_3": 0.5182169917781718,
+      "repetition_4gram": 0.02834303615310165,
+      "seed_duplicates": 0.0,
+      "mean_length": 126.06,
+      "eos_rate": 0.126,
+      "empty_fraction": 0.0,
+      "seconds_per_sample": 0.14881401327205823,
+      "mauve": 0.9568009084197675,
+      "gen_ppl": 6.55220269712842,
+      "gen_ppl_ci95": [
+        6.430962519418176,
+        6.677992097320497
+      ]
+    },
+    {
+      "system": "baseline_ar_ep0.333_t0.85",
+      "codebook": "ar",
+      "method": "baseline",
+      "temperature": 0.85,
+      "epochs": 0.333,
+      "samples": 500,
+      "entropy": 3.965579369514078,
+      "distinct_1": 0.043782505910165484,
+      "distinct_2": 0.29000794281175535,
+      "distinct_3": 0.593706965572458,
+      "repetition_4gram": 0.019563630258384795,
+      "seed_duplicates": 0.0,
+      "mean_length": 126.9,
+      "eos_rate": 0.066,
+      "empty_fraction": 0.0,
+      "seconds_per_sample": 0.1497311145872809,
+      "mauve": 0.9590242953545574,
+      "gen_ppl": 9.476193080507606,
+      "gen_ppl_ci95": [
+        9.217001749037891,
+        9.751997023232391
+      ]
+    },
+    {
+      "system": "baseline_ar_ep0.333_t1",
+      "codebook": "ar",
+      "method": "baseline",
+      "temperature": 1.0,
+      "epochs": 0.333,
+      "samples": 500,
+      "entropy": 4.068280227110561,
+      "distinct_1": 0.06637314775363348,
+      "distinct_2": 0.3802669041976173,
+      "distinct_3": 0.6996584841828473,
+      "repetition_4gram": 0.01065279956987609,
+      "seed_duplicates": 0.0,
+      "mean_length": 126.738,
+      "eos_rate": 0.078,
+      "empty_fraction": 0.0,
+      "seconds_per_sample": 0.15104887937847525,
+      "mauve": 0.8809048884121603,
+      "gen_ppl": 24.015679387001448,
+      "gen_ppl_ci95": [
+        22.791333276313008,
+        25.37747060389596
+      ]
+    },
+    {
+      "system": "baseline_ar_ep0.667_greedy",
+      "codebook": "ar",
+      "method": "baseline",
+      "temperature": 0.0,
+      "epochs": 0.667,
+      "samples": 500,
+      "entropy": 3.8179242239689786,
+      "distinct_1": 0.026922650796916796,
+      "distinct_2": 0.15425727094334807,
+      "distinct_3": 0.3272703880606616,
+      "repetition_4gram": 0.062417341500718905,
+      "seed_duplicates": null,
+      "mean_length": 126.362,
+      "eos_rate": 0.114,
+      "empty_fraction": 0.0,
+      "seconds_per_sample": 0.14907269235653803,
+      "mauve": 0.7920600217161413,
+      "gen_ppl": 4.37782177449267,
+      "gen_ppl_ci95": [
+        4.321617285525014,
+        4.433354035420027
+      ]
+    },
+    {
+      "system": "baseline_ar_ep0.667_t0.7",
+      "codebook": "ar",
+      "method": "baseline",
+      "temperature": 0.7,
+      "epochs": 0.667,
+      "samples": 500,
+      "entropy": 3.9117366461696372,
+      "distinct_1": 0.03721040562979363,
+      "distinct_2": 0.24643341037698255,
+      "distinct_3": 0.5196272194102997,
+      "repetition_4gram": 0.03047647401993715,
+      "seed_duplicates": 0.0,
+      "mean_length": 126.47,
+      "eos_rate": 0.098,
+      "empty_fraction": 0.0,
+      "seconds_per_sample": 0.15118708417983726,
+      "mauve": 0.9396166111937563,
+      "gen_ppl": 6.04327602988143,
+      "gen_ppl_ci95": [
+        5.914726758105509,
+        6.167920109521909
+      ]
+    },
+    {
+      "system": "baseline_ar_ep0.667_t0.85",
+      "codebook": "ar",
+      "method": "baseline",
+      "temperature": 0.85,
+      "epochs": 0.667,
+      "samples": 500,
+      "entropy": 3.963977283277851,
+      "distinct_1": 0.044046090691518866,
+      "distinct_2": 0.2949371335452846,
+      "distinct_3": 0.5973137068590663,
+      "repetition_4gram": 0.0198426568383549,
+      "seed_duplicates": 0.0,
+      "mean_length": 126.186,
+      "eos_rate": 0.098,
+      "empty_fraction": 0.0,
+      "seconds_per_sample": 0.15109274843428283,
+      "mauve": 0.9698236059255145,
+      "gen_ppl": 8.40430792782082,
+      "gen_ppl_ci95": [
+        8.161541470657438,
+        8.675974487924819
+      ]
+    },
+    {
+      "system": "baseline_ar_ep0.667_t1",
+      "codebook": "ar",
+      "method": "baseline",
+      "temperature": 1.0,
+      "epochs": 0.667,
+      "samples": 500,
+      "entropy": 4.062388386320495,
+      "distinct_1": 0.06348376880443389,
+      "distinct_2": 0.38039904229848365,
+      "distinct_3": 0.6965084473049075,
+      "repetition_4gram": 0.010784617677115376,
+      "seed_duplicates": 0.0,
+      "mean_length": 126.3,
+      "eos_rate": 0.088,
+      "empty_fraction": 0.0,
+      "seconds_per_sample": 0.15119157022982835,
+      "mauve": 0.9378876732428583,
+      "gen_ppl": 19.516432599758982,
+      "gen_ppl_ci95": [
+        18.464635564937243,
+        20.68095760527753
+      ]
+    },
+    {
+      "system": "baseline_ar_ep1_greedy",
+      "codebook": "ar",
+      "method": "baseline",
+      "temperature": 0.0,
+      "epochs": 1,
+      "samples": 500,
+      "entropy": 3.8186323667282736,
+      "distinct_1": 0.02724786976980796,
+      "distinct_2": 0.16006986731619768,
+      "distinct_3": 0.3401072628586198,
+      "repetition_4gram": 0.06235915368128225,
+      "seed_duplicates": null,
+      "mean_length": 125.808,
+      "eos_rate": 0.128,
+      "empty_fraction": 0.0,
+      "seconds_per_sample": 0.14755091242166235,
+      "mauve": 0.9236153246252318,
+      "gen_ppl": 4.351080435117114,
+      "gen_ppl_ci95": [
+        4.296893751191809,
+        4.4075621312856885
+      ]
+    },
+    {
+      "system": "baseline_ar_ep1_t0.7",
+      "codebook": "ar",
+      "method": "baseline",
+      "temperature": 0.7,
+      "epochs": 1,
+      "samples": 500,
+      "entropy": 3.9066386130010278,
+      "distinct_1": 0.03715071804577045,
+      "distinct_2": 0.2505009698776832,
+      "distinct_3": 0.5315373551608785,
+      "repetition_4gram": 0.02879084470234326,
+      "seed_duplicates": 0.0,
+      "mean_length": 125.758,
+      "eos_rate": 0.124,
+      "empty_fraction": 0.0,
+      "seconds_per_sample": 0.15119395558675752,
+      "mauve": 0.9480580050166868,
+      "gen_ppl": 5.956169733501465,
+      "gen_ppl_ci95": [
+        5.849716194691908,
+        6.066065557101727
+      ]
+    },
+    {
+      "system": "baseline_ar_ep1_t0.85",
+      "codebook": "ar",
+      "method": "baseline",
+      "temperature": 0.85,
+      "epochs": 1,
+      "samples": 500,
+      "entropy": 3.958525303905986,
+      "distinct_1": 0.04495808991617983,
+      "distinct_2": 0.29405363886577485,
+      "distinct_3": 0.5977061556329849,
+      "repetition_4gram": 0.02075430242721276,
+      "seed_duplicates": 0.0,
+      "mean_length": 125.984,
+      "eos_rate": 0.11,
+      "empty_fraction": 0.0,
+      "seconds_per_sample": 0.1511795902797021,
+      "mauve": 0.9590155620231776,
+      "gen_ppl": 8.350540885145664,
+      "gen_ppl_ci95": [
+        8.108366320989518,
+        8.61576125006451
+      ]
+    },
+    {
+      "system": "baseline_ar_ep1_t1",
+      "codebook": "ar",
+      "method": "baseline",
+      "temperature": 1.0,
+      "epochs": 1,
+      "samples": 500,
+      "entropy": 4.0529793350835766,
+      "distinct_1": 0.06597784337999556,
+      "distinct_2": 0.38513102742136757,
+      "distinct_3": 0.7018514337322195,
+      "repetition_4gram": 0.011326533875441556,
+      "seed_duplicates": 0.0,
+      "mean_length": 126.012,
+      "eos_rate": 0.114,
+      "empty_fraction": 0.0,
+      "seconds_per_sample": 0.15112159591028468,
+      "mauve": 0.9547048849761892,
+      "gen_ppl": 19.363566697855013,
+      "gen_ppl_ci95": [
+        18.258475796629202,
+        20.500527137408167
+      ]
+    },
+    {
+      "system": "diffusion_seq_full_ep0.333",
+      "codebook": "seq_full",
+      "method": "diffusion",
+      "temperature": 0.0,
+      "epochs": 0.333,
+      "samples": 500,
+      "entropy": 3.8285211393685374,
+      "distinct_1": 0.031377746550843126,
+      "distinct_2": 0.19750820938767627,
+      "distinct_3": 0.4333538880955472,
+      "repetition_4gram": 0.0396935756460944,
+      "seed_duplicates": 0.0,
+      "mean_length": 125.248,
+      "eos_rate": 0.132,
+      "empty_fraction": 0.0,
+      "seconds_per_sample": 1.3115496121915058,
+      "mauve": 0.9222225444235452,
+      "gen_ppl": 6.184692793981557,
+      "gen_ppl_ci95": [
+        6.083873445627284,
+        6.29231092754153
+      ]
+    },
+    {
+      "system": "diffusion_seq_full_ep0.667",
+      "codebook": "seq_full",
+      "method": "diffusion",
+      "temperature": 0.0,
+      "epochs": 0.667,
+      "samples": 500,
+      "entropy": 3.8499202095082183,
+      "distinct_1": 0.03277389499041189,
+      "distinct_2": 0.20514704707742934,
+      "distinct_3": 0.44247089325109906,
+      "repetition_4gram": 0.041627538702097906,
+      "seed_duplicates": 0.0,
+      "mean_length": 126.198,
+      "eos_rate": 0.098,
+      "empty_fraction": 0.0,
+      "seconds_per_sample": 1.3132727667442523,
+      "mauve": 0.9304363215688842,
+      "gen_ppl": 5.592806138854105,
+      "gen_ppl_ci95": [
+        5.506976178986807,
+        5.684099955796873
+      ]
+    },
+    {
+      "system": "diffusion_seq_full_ep1",
+      "codebook": "seq_full",
+      "method": "diffusion",
+      "temperature": 0.0,
+      "epochs": 1,
+      "samples": 500,
+      "entropy": 3.8599683082188716,
+      "distinct_1": 0.033741017465378574,
+      "distinct_2": 0.20988503174019413,
+      "distinct_3": 0.4507326036847789,
+      "repetition_4gram": 0.037037067054850305,
+      "seed_duplicates": 0.0,
+      "mean_length": 126.078,
+      "eos_rate": 0.102,
+      "empty_fraction": 0.0,
+      "seconds_per_sample": 1.318935290850699,
+      "mauve": 0.9412152817583501,
+      "gen_ppl": 5.415256936323151,
+      "gen_ppl_ci95": [
+        5.3291988954151925,
+        5.497471896463023
+      ]
+    },
+    {
+      "system": "diffusion_seq_split_ep0.111",
+      "codebook": "seq_split",
+      "method": "diffusion",
+      "temperature": 0.0,
+      "epochs": 0.111,
+      "samples": 500,
+      "entropy": 3.8101768045106996,
+      "distinct_1": 0.03129569584843283,
+      "distinct_2": 0.20014098948987438,
+      "distinct_3": 0.44237353834227017,
+      "repetition_4gram": 0.045957202150121446,
+      "seed_duplicates": 0.0,
+      "mean_length": 125.832,
+      "eos_rate": 0.14,
+      "empty_fraction": 0.0,
+      "seconds_per_sample": 1.31511458867928,
+      "mauve": 0.9307510946413797,
+      "gen_ppl": 7.322530600006761,
+      "gen_ppl_ci95": [
+        7.170226006261388,
+        7.472903324236889
+      ]
+    },
+    {
+      "system": "diffusion_seq_split_ep0.222",
+      "codebook": "seq_split",
+      "method": "diffusion",
+      "temperature": 0.0,
+      "epochs": 0.222,
+      "samples": 500,
+      "entropy": 3.8481058278855813,
+      "distinct_1": 0.03170955882352941,
+      "distinct_2": 0.2030700913679637,
+      "distinct_3": 0.447088754347546,
+      "repetition_4gram": 0.04288698805882214,
+      "seed_duplicates": 0.0,
+      "mean_length": 126.208,
+      "eos_rate": 0.12,
+      "empty_fraction": 0.0,
+      "seconds_per_sample": 1.3302738163382746,
+      "mauve": 0.955805957227251,
+      "gen_ppl": 6.158656339251784,
+      "gen_ppl_ci95": [
+        6.047085862454931,
+        6.2775200649661045
+      ]
+    },
+    {
+      "system": "diffusion_seq_split_ep0.333",
+      "codebook": "seq_split",
+      "method": "diffusion",
+      "temperature": 0.0,
+      "epochs": 0.333,
+      "samples": 500,
+      "entropy": 3.8558512551571305,
+      "distinct_1": 0.03174980959634425,
+      "distinct_2": 0.204481479112021,
+      "distinct_3": 0.44798787566103443,
+      "repetition_4gram": 0.037994396909973464,
+      "seed_duplicates": 0.0,
+      "mean_length": 126.048,
+      "eos_rate": 0.11,
+      "empty_fraction": 0.0,
+      "seconds_per_sample": 1.901097959552426,
+      "mauve": 0.9543531749328406,
+      "gen_ppl": 5.792958437517002,
+      "gen_ppl_ci95": [
+        5.700551778990356,
+        5.886092968821005
+      ]
+    }
+  ],
+  "comparisons": [
+    {
+      "a": "diffusion_seq_full_ep0.333",
+      "b": "baseline_ar_ep0.333_greedy",
+      "gen_ppl_ratio": 1.4044051916258242,
+      "ci95": [
+        1.3768575846562696,
+        1.434926272773734
+      ],
+      "p_a_lower": 0.0
+    },
+    {
+      "a": "diffusion_seq_full_ep0.333",
+      "b": "baseline_ar_ep0.333_t0.7",
+      "gen_ppl_ratio": 0.9439104801644906,
+      "ci95": [
+        0.9228962626640869,
+        0.9649921263580357
+      ],
+      "p_a_lower": 1.0
+    },
+    {
+      "a": "diffusion_seq_full_ep0.333",
+      "b": "baseline_ar_ep0.333_t0.85",
+      "gen_ppl_ratio": 0.6526558441177589,
+      "ci95": [
+        0.6327140164310153,
+        0.6724734252707043
+      ],
+      "p_a_lower": 1.0
+    },
+    {
+      "a": "diffusion_seq_full_ep0.333",
+      "b": "baseline_ar_ep0.333_t1",
+      "gen_ppl_ratio": 0.25752728849840656,
+      "ci95": [
+        0.2438788004228729,
+        0.2721670125660426
+      ],
+      "p_a_lower": 1.0
+    },
+    {
+      "a": "diffusion_seq_full_ep0.667",
+      "b": "baseline_ar_ep0.667_greedy",
+      "gen_ppl_ratio": 1.2775317102766783,
+      "ci95": [
+        1.2538641214811088,
+        1.3024865861331203
+      ],
+      "p_a_lower": 0.0
+    },
+    {
+      "a": "diffusion_seq_full_ep0.667",
+      "b": "baseline_ar_ep0.667_t0.7",
+      "gen_ppl_ratio": 0.9254593222616434,
+      "ci95": [
+        0.9044699830924638,
+        0.9466284278827971
+      ],
+      "p_a_lower": 1.0
+    },
+    {
+      "a": "diffusion_seq_full_ep0.667",
+      "b": "baseline_ar_ep0.667_t0.85",
+      "gen_ppl_ratio": 0.6654689698291767,
+      "ci95": [
+        0.6445180542173709,
+        0.6862633562213096
+      ],
+      "p_a_lower": 1.0
+    },
+    {
+      "a": "diffusion_seq_full_ep0.667",
+      "b": "baseline_ar_ep0.667_t1",
+      "gen_ppl_ratio": 0.28656908019773925,
+      "ci95": [
+        0.27119736410182943,
+        0.30242567986102076
+      ],
+      "p_a_lower": 1.0
+    },
+    {
+      "a": "diffusion_seq_full_ep1",
+      "b": "baseline_ar_ep1_greedy",
+      "gen_ppl_ratio": 1.2445775289781316,
+      "ci95": [
+        1.2206162990975773,
+        1.267287797314614
+      ],
+      "p_a_lower": 0.0
+    },
+    {
+      "a": "diffusion_seq_full_ep1",
+      "b": "baseline_ar_ep1_t0.7",
+      "gen_ppl_ratio": 0.9091844555510464,
+      "ci95": [
+        0.8885225271834168,
+        0.9297291650424607
+      ],
+      "p_a_lower": 1.0
+    },
+    {
+      "a": "diffusion_seq_full_ep1",
+      "b": "baseline_ar_ep1_t0.85",
+      "gen_ppl_ratio": 0.6484917576963266,
+      "ci95": [
+        0.6278363745933171,
+        0.66868657459665
+      ],
+      "p_a_lower": 1.0
+    },
+    {
+      "a": "diffusion_seq_full_ep1",
+      "b": "baseline_ar_ep1_t1",
+      "gen_ppl_ratio": 0.2796621624942177,
+      "ci95": [
+        0.26380861278532036,
+        0.2964078833644599
+      ],
+      "p_a_lower": 1.0
+    },
+    {
+      "a": "diffusion_seq_split_ep0.333",
+      "b": "baseline_ar_ep0.333_greedy",
+      "gen_ppl_ratio": 1.3154510944243614,
+      "ci95": [
+        1.2888335933850907,
+        1.3414776894129383
+      ],
+      "p_a_lower": 0.0
+    },
+    {
+      "a": "diffusion_seq_split_ep0.333",
+      "b": "baseline_ar_ep0.333_t0.7",
+      "gen_ppl_ratio": 0.8841238138215465,
+      "ci95": [
+        0.8648021354854075,
+        0.9040033283756908
+      ],
+      "p_a_lower": 1.0
+    },
+    {
+      "a": "diffusion_seq_split_ep0.333",
+      "b": "baseline_ar_ep0.333_t0.85",
+      "gen_ppl_ratio": 0.6113170540428344,
+      "ci95": [
+        0.5925672215305021,
+        0.6292575381733051
+      ],
+      "p_a_lower": 1.0
+    },
+    {
+      "a": "diffusion_seq_split_ep0.333",
+      "b": "baseline_ar_ep0.333_t1",
+      "gen_ppl_ratio": 0.2412156801465486,
+      "ci95": [
+        0.2282940779150772,
+        0.25464951766217175
+      ],
+      "p_a_lower": 1.0
+    },
+    {
+      "a": "diffusion_seq_split_ep0.333",
+      "b": "diffusion_seq_full_ep0.333",
+      "gen_ppl_ratio": 0.9366606605188604,
+      "ci95": [
+        0.9174543328850715,
+        0.9553165686003605
+      ],
+      "p_a_lower": 1.0
+    }
+  ]
+}
