@@ -40,25 +40,41 @@ HUMAN = 'human_reference'
 
 
 def system_list(settings: dict) -> list[dict]:
-    """Sistemas derivados de models × modos de muestreo, en orden estable."""
+    """Sistemas derivados de models × modos de muestreo, en orden estable.
+
+    Cada grupo da un checkpoint por método, o {épocas de datos por parámetro: checkpoint}
+    para seguir el entrenamiento; cualquiera de los dos métodos puede faltar.
+    """
     systems = []
     for codebook, paths in settings['models'].items():
-        for temperature in settings['baseline_temperatures']:
-            label = 'greedy' if temperature == 0 else f't{temperature:g}'
-            systems.append({'name': f'baseline_{codebook}_{label}', 'codebook': codebook, 'method': 'baseline',
-                            'checkpoint': paths['baseline'], 'temperature': float(temperature)})
-        systems.append({'name': f'diffusion_{codebook}', 'codebook': codebook, 'method': 'diffusion',
-                        'checkpoint': paths['diffusion'], 'temperature': 0.0})
+        for method in ('baseline', 'diffusion'):
+            if method not in paths:
+                continue
+            checkpoints = paths[method] if isinstance(paths[method], dict) else {None: paths[method]}
+            for epochs, checkpoint in checkpoints.items():
+                tag = codebook if epochs is None else f'{codebook}_ep{epochs:g}'
+                common = {'codebook': codebook, 'method': method, 'checkpoint': checkpoint, 'epochs': epochs}
+                if method == 'diffusion':
+                    systems.append({'name': f'diffusion_{tag}', 'temperature': 0.0, **common})
+                    continue
+                for temperature in settings['baseline_temperatures']:
+                    label = 'greedy' if temperature == 0 else f't{temperature:g}'
+                    systems.append({'name': f'baseline_{tag}_{label}', 'temperature': float(temperature), **common})
     return systems
 
 
 def comparison_list(systems: list[dict]) -> list[tuple[str, str]]:
-    """Diffusion frente a cada baseline del mismo codebook, y diffusion entre codebooks."""
+    """Diffusion frente a cada baseline del mismo grupo o con las mismas épocas de datos,
+    y frente al primer diffusion con sus mismas épocas (entre codebooks en D)."""
     pairs = []
     diffusion = [s for s in systems if s['method'] == 'diffusion']
     for d in diffusion:
-        pairs += [(d['name'], s['name']) for s in systems if s['method'] == 'baseline' and s['codebook'] == d['codebook']]
-    pairs += [(d['name'], diffusion[0]['name']) for d in diffusion[1:]]
+        pairs += [(d['name'], s['name']) for s in systems if s['method'] == 'baseline' and (
+            s['codebook'] == d['codebook'] or (d['epochs'] is not None and s['epochs'] == d['epochs']))]
+    for d in diffusion:
+        first = next(s for s in diffusion if s['epochs'] == d['epochs'])
+        if first is not d:
+            pairs.append((d['name'], first['name']))
     return pairs
 
 
@@ -243,9 +259,9 @@ def run(settings: dict, resume: bool) -> dict:
         pairs = [(prompt_text[r['prompt_id']], tokenizer.decode(r['visible'])) for r in rows]
         scores, features[name] = judge_pass(pairs, judge, judge_tokenizer, device, jcfg['batch_size'])
         tables[name] = torch.tensor(scores, dtype=torch.float64)
-        meta = next((s for s in systems if s['name'] == name), {'codebook': None, 'method': 'human', 'temperature': None})
+        meta = next((s for s in systems if s['name'] == name), {'codebook': None, 'method': 'human', 'temperature': None, 'epochs': None})
         summaries.append({'system': name, 'codebook': meta['codebook'], 'method': meta['method'],
-                          'temperature': meta['temperature'], **diversity_metrics(rows, extra[name])})
+                          'temperature': meta['temperature'], 'epochs': meta['epochs'], **diversity_metrics(rows, extra[name])})
         print(f'{name}: juez', flush=True)
     del judge
     if device.type == 'cuda':
@@ -301,10 +317,13 @@ def write_reports(output: Path, settings: dict) -> None:
     comp = '| A | B | Gen PPL A/B (IC95) | P(A menor) |\n|---|---|---|---|\n' + ''.join(
         f"| {c['a']} | {c['b']} | {c['gen_ppl_ratio']:.3f} ({c['ci95'][0]:.3f}–{c['ci95'][1]:.3f}) | {c['p_a_lower']:.3f} |\n"
         for c in result['comparisons'])
+    labels = {group: paths.get('label', f'codebook {group}') for group, paths in settings['models'].items()}
+    progress = any(s.get('epochs') is not None for s in result['systems'])
     text = (f"# Benchmark de generación\n\nJuez y características MAUVE: {settings['judge']['model_id']}@{settings['judge']['revision'][:8]}. "
             f"{settings['prompt_count']} prompts de test, {settings['prompt_tokens']} tokens de prompt, {settings['max_new_tokens']} nuevos. "
             f"Referencia: {HUMAN}. Gen PPL baja es mejor solo si la diversidad se mantiene cerca de la humana.\n\n"
-            f"![frontera](frontier.png)\n\n{head}{body}\n## Comparaciones pareadas de Gen PPL\n\n{comp}")
+            f"![frontera](frontier.png)\n\n" + ('![progreso](progress.png)\n\n' if progress else '') +
+            f"{head}{body}\n## Comparaciones pareadas de Gen PPL\n\n{comp}")
     (output / 'summary.md').write_text(text, encoding='utf-8')
     lines = []
     files = sorted((output / 'generations').glob('*.jsonl'))
@@ -321,15 +340,30 @@ def write_reports(output: Path, settings: dict) -> None:
             row = next(r for r in rows if r['prompt_id'] == prompt_id and r['role'] == 'main')
             lines.append(f"**{name}**: {row['continuation']}\n")
     (output / 'samples.md').write_text('\n'.join(lines), encoding='utf-8')
-    plot_frontier(result, output / 'frontier.png')
+    plot_frontier(result, output / 'frontier.png', labels)
+    if progress:
+        plot_progress(result, output / 'progress.png', labels)
 
 
 SERIES = ['#257de0', '#f47230', '#00b894']  # paleta categórica validada (orden fijo por codebook)
 TEXT, TEXT_2, GRID = '#191919', '#666666', '#e6e6e6'
 
 
-def plot_frontier(result: dict, path: Path) -> None:
-    """Frontera calidad/diversidad: barrido de temperatura del baseline frente a diffusion."""
+def _style(ax) -> None:
+    """Rejilla y ejes recesivos comunes a las figuras."""
+    ax.grid(True, color=GRID, lw=0.8)
+    ax.tick_params(colors=TEXT_2, labelsize=8)
+    for side in ('top', 'right'):
+        ax.spines[side].set_visible(False)
+    for side in ('left', 'bottom'):
+        ax.spines[side].set_color(GRID)
+
+
+def plot_frontier(result: dict, path: Path, labels: dict[str, str]) -> None:
+    """Frontera calidad/diversidad: barrido de temperatura del baseline frente a diffusion.
+
+    Con checkpoints intermedios, cada grupo se representa por su checkpoint final.
+    """
     import matplotlib
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
@@ -337,22 +371,28 @@ def plot_frontier(result: dict, path: Path) -> None:
 
     systems = result['systems']
     codebooks = list(dict.fromkeys(s['codebook'] for s in systems if s['codebook']))
+    if len(codebooks) > len(SERIES):
+        raise ValueError(f'La figura admite como mucho {len(SERIES)} grupos')
+    final = {cb: max(s.get('epochs') or 0 for s in systems if s['codebook'] == cb) for cb in codebooks}
+    shown = [s for s in systems if s['codebook'] and (s.get('epochs') or 0) == final[s['codebook']]]
     human = next(s for s in systems if s['system'] == HUMAN)
     fig, axes = plt.subplots(1, 2, figsize=(11, 4.6), sharey=True)
     panels = [('entropy', 'Entropía unigrama por muestra (nats) — humano ≈ referencia'),
               ('mauve', 'MAUVE frente a texto humano (más es mejor)')]
     for ax, (key, xlabel) in zip(axes, panels):
+        labelled = False
         for color, codebook in zip(SERIES, codebooks):
-            sweep = sorted((s for s in systems if s['codebook'] == codebook and s['method'] == 'baseline'), key=lambda s: s['temperature'])
+            sweep = sorted((s for s in shown if s['codebook'] == codebook and s['method'] == 'baseline'), key=lambda s: s['temperature'])
             ax.plot([s[key] for s in sweep], [s['gen_ppl'] for s in sweep], color=color, lw=2, marker='o', ms=7,
                     markeredgecolor='white', markeredgewidth=1.5, zorder=2)
-            # Etiquetas de temperatura en una sola serie: las tres recorren T en el mismo orden.
-            if codebook == codebooks[0]:
+            # Etiquetas de temperatura en una sola serie: todas recorren T en el mismo orden.
+            if sweep and not labelled:
+                labelled = True
                 for s in sweep:
                     label = 'greedy' if s['temperature'] == 0 else f"T={s['temperature']:g}"
                     ax.annotate(label, (s[key], s['gen_ppl']), textcoords='offset points', xytext=(-8, 6), ha='right', fontsize=8, color=TEXT_2)
-            d = next(s for s in systems if s['codebook'] == codebook and s['method'] == 'diffusion')
-            ax.plot([d[key]], [d['gen_ppl']], marker='D', ms=10, color=color, markeredgecolor='white', markeredgewidth=2, zorder=3)
+            for d in (s for s in shown if s['codebook'] == codebook and s['method'] == 'diffusion'):
+                ax.plot([d[key]], [d['gen_ppl']], marker='D', ms=10, color=color, markeredgecolor='white', markeredgewidth=2, zorder=3)
         if key == 'entropy':
             ax.plot([human[key]], [human['gen_ppl']], marker='*', ms=16, color=TEXT, markeredgecolor='white', zorder=4)
             ax.annotate('humano', (human[key], human['gen_ppl']), textcoords='offset points', xytext=(8, 4), fontsize=9, color=TEXT)
@@ -361,20 +401,78 @@ def plot_frontier(result: dict, path: Path) -> None:
             ax.annotate('Gen PPL humana', (ax.get_xlim()[0], human['gen_ppl']), textcoords='offset points', xytext=(4, 4), fontsize=8, color=TEXT_2)
         ax.set_yscale('log')
         ax.set_xlabel(xlabel, color=TEXT, fontsize=9)
-        ax.grid(True, color=GRID, lw=0.8)
-        ax.tick_params(colors=TEXT_2, labelsize=8)
-        for side in ('top', 'right'):
-            ax.spines[side].set_visible(False)
-        for side in ('left', 'bottom'):
-            ax.spines[side].set_color(GRID)
+        _style(ax)
     axes[0].set_ylabel('Gen PPL según GPT-2 Large (log, menos es más fluido)', color=TEXT, fontsize=9)
-    handles = [Line2D([], [], color=c, lw=2, label=f'codebook {cb}') for c, cb in zip(SERIES, codebooks)]
+    handles = [Line2D([], [], color=c, lw=2, label=labels[cb]) for c, cb in zip(SERIES, codebooks)]
     handles += [Line2D([], [], color=TEXT_2, marker='o', lw=2, label='baseline (barrido de T)'),
                 Line2D([], [], color=TEXT_2, marker='D', lw=0, ms=8, label='diffusion'),
                 Line2D([], [], color=TEXT, marker='*', lw=0, ms=12, label='humano')]
     fig.suptitle('Calidad frente a diversidad: diffusion respecto a la frontera del baseline', color=TEXT, fontsize=11)
     fig.tight_layout(rect=(0, 0.08, 1, 1))
     fig.legend(handles=handles, loc='lower center', ncol=6, frameon=False, fontsize=8, labelcolor=TEXT)
+    fig.savefig(path, dpi=150, bbox_inches='tight', facecolor='white')
+    plt.close(fig)
+
+
+def plot_progress(result: dict, path: Path, labels: dict[str, str]) -> None:
+    """Gen PPL y MAUVE frente a las épocas de datos que vio cada parámetro.
+
+    Una línea por grupo diffusion y una por temperatura del baseline (más clara cuanto más alta T).
+    """
+    from fractions import Fraction
+
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    from matplotlib.lines import Line2D
+
+    systems = [s for s in result['systems'] if s.get('epochs') is not None]
+    codebooks = list(dict.fromkeys(s['codebook'] for s in systems))
+    if len(codebooks) > len(SERIES):
+        raise ValueError(f'La figura admite como mucho {len(SERIES)} grupos')
+    temperatures = sorted({s['temperature'] for s in systems if s['method'] == 'baseline'})
+    human = next(s for s in result['systems'] if s['system'] == HUMAN)
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4.6), sharex=True)
+    panels = [('gen_ppl', 'Gen PPL según GPT-2 Large (log, menos es más fluido)'),
+              ('mauve', 'MAUVE frente a texto humano (más es mejor)')]
+    for ax, (key, ylabel) in zip(axes, panels):
+        for color, codebook in zip(SERIES, codebooks):
+            mine = [s for s in systems if s['codebook'] == codebook]
+            lines = [(None, [s for s in mine if s['method'] == 'diffusion'])]
+            lines += [(t, [s for s in mine if s['method'] == 'baseline' and s['temperature'] == t]) for t in temperatures]
+            for temperature, points in lines:
+                if not points:
+                    continue
+                points.sort(key=lambda s: s['epochs'])
+                alpha = 1.0 if temperature is None else 1.0 - 0.22 * temperatures.index(temperature)
+                ax.plot([s['epochs'] for s in points], [s[key] for s in points], color=color, alpha=alpha, lw=2,
+                        marker='o' if temperature is not None else 'D', ms=8, markeredgecolor='white',
+                        markeredgewidth=1.5, zorder=3 if temperature is None else 2)
+                if temperature is not None:
+                    label = 'greedy' if temperature == 0 else f'T={temperature:g}'
+                    ax.annotate(label, (points[-1]['epochs'], points[-1][key]), textcoords='offset points',
+                                xytext=(8, 0), va='center', fontsize=8, color=TEXT_2)
+        if key == 'gen_ppl':
+            ax.set_yscale('log')
+            ax.axhline(human['gen_ppl'], color=TEXT_2, lw=1, ls='--', zorder=1)
+            ax.annotate('Gen PPL humana', (min(s['epochs'] for s in systems), human['gen_ppl']), textcoords='offset points',
+                        xytext=(0, 4), fontsize=8, color=TEXT_2)
+        else:
+            ax.set_ylim(0, 1.02)
+        ax.set_xscale('log')
+        ticks = sorted({s['epochs'] for s in systems})
+        ax.set_xticks(ticks, [str(Fraction(t).limit_denominator(9)) for t in ticks])
+        ax.minorticks_off()
+        ax.set_xlim(ticks[0] / 1.25, ticks[-1] * 1.6)  # margen derecho para las etiquetas de temperatura
+        ax.set_xlabel('Épocas de datos vistas por cada parámetro (log)', color=TEXT, fontsize=9)
+        ax.set_ylabel(ylabel, color=TEXT, fontsize=9)
+        _style(ax)
+    handles = [Line2D([], [], color=c, lw=2, label=labels[cb]) for c, cb in zip(SERIES, codebooks)]
+    handles += [Line2D([], [], color=TEXT_2, marker='o', lw=2, label='baseline (una línea por T)'),
+                Line2D([], [], color=TEXT_2, marker='D', lw=2, label='diffusion')]
+    fig.suptitle('Calidad de generación a lo largo del entrenamiento', color=TEXT, fontsize=11)
+    fig.tight_layout(rect=(0, 0.12, 1, 1))
+    fig.legend(handles=handles, loc='lower center', ncol=3, frameon=False, fontsize=8, labelcolor=TEXT)
     fig.savefig(path, dpi=150, bbox_inches='tight', facecolor='white')
     plt.close(fig)
 
