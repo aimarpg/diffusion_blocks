@@ -1,0 +1,379 @@
+% Compile from the repository root with:
+%   xelatex -output-directory=docs docs/diffusionblocks.tex
+% The figure paths also support compilation from the docs directory.
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[inner=32mm,outer=32mm,top=24mm,bottom=25mm]{geometry}
+\usepackage{fontspec}
+\setmainfont{texgyrepagella-regular.otf}[
+  BoldFont=texgyrepagella-bold.otf,
+  ItalicFont=texgyrepagella-italic.otf,
+  BoldItalicFont=texgyrepagella-bolditalic.otf
+]
+\newfontface\fractionfont{LibertinusSerif-Regular.otf}
+\usepackage[spanish,es-noshorthands]{babel}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{needspace}
+
+\definecolor{ink}{HTML}{191D22}
+\definecolor{slate}{HTML}{263544}
+\definecolor{rulegray}{HTML}{B0B7BD}
+\hypersetup{
+  colorlinks=true,
+  urlcolor=slate,
+  pdftitle={Diffusion Blocks},
+  pdfauthor={Jaime Etxebarria y Aimar Pagonabarraga}
+}
+\graphicspath{{docs/diffusionblocks_figures/}{diffusionblocks_figures/}}
+
+\pagestyle{empty}
+\raggedbottom
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.55\baselineskip plus 0.1\baselineskip}
+\linespread{1.09}
+\setlength{\emergencystretch}{1.5em}
+\widowpenalty=10000
+\clubpenalty=10000
+
+\makeatletter
+\newcommand{\papersection}{\@startsection{section}{1}{\z@}%
+  {-2.0ex plus -0.5ex minus -0.2ex}{0.7ex plus 0.2ex}%
+  {\normalfont\large\bfseries\color{slate}}*}
+\newcommand{\papersubsection}{\@startsection{subsection}{2}{\z@}%
+  {-1.7ex plus -0.4ex minus -0.2ex}{0.6ex plus 0.2ex}%
+  {\normalfont\normalsize\bfseries\color{slate}}*}
+\makeatother
+
+\newcommand{\paperrule}{\par\noindent\textcolor{rulegray}{\rule{\linewidth}{0.45pt}}\par}
+\newcommand{\paperauthor}[2]{%
+  \makebox[0.43\linewidth]{%
+    \begin{tabular}{@{}c@{}}
+      \textbf{#1}\\
+      \small Universidad de Deusto\\
+      \footnotesize\href{mailto:#2}{#2}
+    \end{tabular}
+  }%
+}
+\newenvironment{papertable}[1]{%
+  \par\addvspace{0.65\baselineskip}%
+  \small\noindent
+  \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}#1@{}}%
+  \toprule
+}{%
+  \bottomrule
+  \end{tabular*}\par\addvspace{0.55\baselineskip}%
+}
+\newcommand{\paperfigure}[1]{%
+  \par\addvspace{0.4\baselineskip}%
+  \noindent\includegraphics[width=\linewidth]{#1}\par
+}
+
+\begin{document}
+\color{ink}
+{\centering
+  {\fontsize{34}{38}\selectfont\bfseries\color{slate} Diffusion Blocks\par}
+
+  {\large Trabajo integrado de Computación e IA\par}
+
+  \vspace{0.35\baselineskip}
+  \paperauthor{Jaime Etxebarria}{jaime.etxebarria@opendeusto.es}%
+  \hspace{0.035\linewidth}%
+  \paperauthor{Aimar Pagonabarraga}{aimar.p.g@opendeusto.es}\par
+}
+
+\paperrule
+
+\papersubsection{Abstract}
+
+{\small\raggedright
+La idea del proyecto es realizar el preentrenamiento de una LLM de tamaño reducido como
+\href{https://huggingface.co/HuggingFaceTB/SmolLM2-135M}{SmolLM2-135M} mediante un entrenamiento
+de next-token-prediction estándar (baseline) y compararlo con una versión entrenada utilizando la
+técnica descrita en la publicación \href{https://arxiv.org/abs/2506.14202}{DiffusionBlocks:
+Block-wise Neural Network Training via Diffusion Interpretation}.\par}
+
+\papersection{Arquitectura}
+
+{\raggedright
+Pequeño Transformer decoder-only autoregresivo, utilizando RMSNorm, RoPE, grouped-query attention,
+y SwiGLU, cuyas características principales son las siguientes:\par}
+
+\begin{papertable}{lr}
+  \textbf{Componente} & \textbf{Tamaño} \\
+  \midrule
+  Vocabulario & 49.152 \\
+  Representación de cada token & 576 \\
+  Capas Transformer & 30 \\
+  Cabezas de atención por capa & 9 \\
+  Cabezas de clave/valor por capa & 3 \\
+  Dimensión de cada cabeza de atención & 64 \\
+  Dimensión intermedia de la red feed-forward & 1.536 \\
+  Longitud máxima de contexto & 8.192 \\
+\end{papertable}
+
+Utilizamos la clase \emph{LanguageModel}, que lee los archivos .yaml y crea las arquitecturas
+descritas tanto para el modo baseline como para el modo diffusion blocks.
+
+El modelo baseline es bastante sencillo, y no dista de cualquier otra LLM. En cambio, el modelo
+diffusion blocks sí que tiene algunos cambios clave que merece la pena mencionar:
+
+\begin{itemize}
+\renewcommand{\labelitemi}{-}
+\item Dentro del modelo, hay un stream «ruidoso» y otro «limpio». Al predecir el token \(i\)
+(hacer el denoising), se pueden utilizar los tokens limpios \(0\ldots i-1\), como contexto. Para
+ello, utilizamos una máscara de atención, que indica qué tokens limpios puede ver cada token con
+ruido.
+
+\item A la hora de generar, cada bloque en el que está dividido la red hace varias pasadas sobre
+la entrada (configurable), reduciendo el ruido progresivamente en cada una. Por ejemplo, si el
+bloque 0 trabaja en el rango de ruido \(\sigma = 5\) a \(\sigma = 0.58\), hace las pasadas 5.0,
+4.45, 3.89, 3.34, 2.79, 2.24, 1.69, 1.13, y 0.58.
+
+\item \textbf{adaLN-Zero:} Para que cada capa sepa con qué ruido está trabajando en cada
+iteración, hace falta pasarle \(\sigma\). Para modular el comportamiento de cada bloque,
+utilizamos adaLN-Zero (adaptive layer norm). Cada bloque, recibe \(\sigma\), crea un vector usando
+seno y coseno de \(log\,\sigma\) de distintas frecuencias, y luego pasa el vector por una red
+lineal + SiLU + lineal, generando un descriptor de ruido. Ese descriptor de ruido, a su vez, en
+cada capa de cada bloque, se pasa por una red lineal que genera 6 vectores para cada capa. Cada
+subcapa (RMSNorm + Attention o RMSNorm + MLP) utiliza 3 vectores, uno para escalar y otro para
+desplazar la entrada después de la normalización, y uno para controlar la \emph{gate} de salida.
+Lo de «Zero», es porque la inicialización de la red lineal que genera los 6 vectores es a 0, por
+lo que inicialmente la entrada es igual a la salida, y se van añadiendo correcciones gradualmente
+para que el entrenamiento empiece suavemente.
+
+\item \textbf{EDM Preconditioning:} El valor de los valores de los embeddings varía muchísimo
+dependiendo del nivel de ruido. Para que cada bloque vea valores de tamaño similar, los embeddigns
+de la parte ruidosa se normalizan. Además, cuando el nivel de ruido es bajo, la entrada debería
+ser similar a la salida, y cuando el nivel de ruido es alto, la salida debería ser distinta.
+Definimos c\_skip (cuanto de la entrada z nos quedamos) para que sea el ratio entre la varianza de
+ruido de una entrada limpia y la varianza de ruido de la que realmente tenemos (ruidosa). Además,
+definimos c\_out (cuánta corrección hace falta), partiendo de z * c\_skip. La salida de cada
+bloque, por lo tanto, es c\_skip * z + c\_out * F. Así, conseguimos que la salida de cada bloque
+sea siempre un valor en el mismo rango, y todos los niveles de ruido cuenten igual en el
+entrenamiento.
+
+\item \textbf{Cross-Entropy:} Para saber si el modelo está aprendiendo, es necesario medir cuánto
+se equivoca. El modelo asigna una probabilidad a cada token del vocabulario, y la cross-entropy
+calcula \ensuremath{-}log de la probabilidad que le ha dado al token correcto. Si le asigna una
+probabilidad alta, la pérdida es pequeña; si le asigna una probabilidad cercana a 0, la
+penalización es grande. Se obtiene el valor sobre los tokens válidos y lo utilizamos para entrenar
+ambos modelos: el baseline aprende a predecir el siguiente token, y diffusion blocks aprende a
+recuperar el token correcto a partir de su versión ruidosa y del contexto limpio anterior.
+\end{itemize}
+
+\papersection{Proceso de entrenamiento}
+
+Antes de comenzar con el entrenamiento de la arquitectura objetivo sobre el dataset completo, se
+han realizado 4 pruebas: A. B, C y D. La prueba A consiste en un testeo rápido de la carga de
+datos, entrenamiento, evaluación, guardado del checkpoint y generación ejecutado en CPU,
+simplemente para comprobar que el pipeline funciona correctamente. Esto se ha realizado en un
+modelo de prueba reducido de 6 capas y utilizando únicamente 8 historias de entrenamiento, 2 de
+validación y 12 pasos de actualización.
+
+De forma similar, se ha realizado un prueba B con esa misma arquitectura, repitiendo las mismas 8
+historias durante 300 actualizaciones, cuyo requisito único para pasarlo era que la caida de la
+pérdida de entrenamiento fuera al menos del 2\%, y poder confirmar así que el modelo está
+aprendiendo, aunque solo fuera por hacer overfitting de los mismo ejemplos de entrenamiento.
+
+La prueba C fue definida en un comienzo para testear el funcionamiento en T4 de Google Colab. Se
+ha intentado ejecutar el código en Colab, pero finalmente no ha sido posible debido a múltiples
+errores de incompatibilidad de las versiones de las librerias y la incapacidad de vencer las
+limitaciones del entorno. Es por eso que finalmente se ejecutó la prueba D en la que se usaron
+50.000 historias de entrenamiento y 500 de validación. Se mantuvo la anchura de 576 valores pero
+también se redujo la profundidad del modelo a 12 capas, divididas en 3 bloques de 4 capas cada
+uno. La ejecución recogió 3000 pasos con un batchsize efectivo de 16 y una longitud de 256 tokens.
+Esta fase se ha ejecutado en un RTX 2070.
+
+Habíendo comprobado que todo funciona correctamente, se ha realizado un entrenamiento completo de
+la arquitectura objetivo final (modelo SmolLM2 con 30 capas) una décima parte del dataset completo
+(200.000 historias de entrenamiento, 2000 de validación y 2000 de test). Se ha entrenado una epoch
+con 246.326 ventanas de entrenamiento con secuencias de 256 tokens y un batchsize de 32, dando un
+total de 7698 actualizaciones del optimizador por modelo. Se realizaron pruebas para comprobar
+cuál era el tamaño de batch que ofrecia mayor velocidad de entrenamiento, esto es, tokens
+procesados por segundo.
+
+Cabe destacar que en los casos anteriores, por cuestiones de conveniencia y para poder realizar
+una comparación más justa entre los modelos, los embeddings se han iniciado de forma aleatoria y
+han permanecido congelados a lo largo de los cortos entrenamientos. El problema yace en que en el
+caso de un modelo transformer entrenado de forma autoregresiva convencional los embeddings se
+pueden entrenar al mismo tiempo que el resto de pesos del modelo. Sin embargo, esto no es posible
+en el caso del entrenamiento mediante bloques de difusión. Si los bloques se entrenan de forma
+secuencial, una vez terminado el entrenamiento del primer bloque, periodo en el que también se han
+actualizado los pesos de los embeddings, al entrenar el segundo bloque esos mismo embeddings se
+actualizarán para reducir la pérdida en función de los resultados de este segundo bloque,
+obteniendo representaciones que puede resultar más utiles para la labor de este pero perjudiciales
+para la del primero. Dada la imposibilidad de entrenar los embeddings junto con la totalidad del
+resto del modelo las únicas alternativas posibles son importar embeddigns pre-entrenados con
+dimensiones acordes a las de el modelo o entrenarlos en una versión reducida del modelo para luego
+utilizarlos en el entrenamiento por bloques.
+
+Se han realizado pruebas comparando ambas opciones y para la comparación final entre los distintos
+paradigmas de entrenamiento se ha optado por entrenar los embeddings previamente en una versión
+reducida del modelo, conformada únicamente por 4 capas. Una vez hecho esto se han entrenado ambas
+versiones del modelo (baseline autoregresivo y modelo basado en bloques de difusión) en el dataset
+completo, con un total de 1.8M de historias únicas, en una gráfica RTX 5000 Ada.
+
+Asimismo, en el caso del modelo de difusión se han entrenado dos variantes. En los anteriores
+ejemplos de entrenamiento mediante DiffusionBlocks el número total de ejemplos de entrenamiento se
+dividía entre 3, número de bloques del modelo, y uno de estos subset era lo que recibía cada uno
+de los bloques. Para comparar el impacto que tiene esto sobre el resultado final, aparte de
+entrenar una versión de esta manera sobre todo el dataset (con 1.8M de historias, 2.2M de ventanas
+de entrenamiento y un total 68K steps), también se ha entrenado una en la que todos los ejemplos
+de entrenamiento se pasan a cada uno de los bloques, lo que conlleva un aumento de los steps
+necesarios para completar el entrenamiento, pero con la esperanza de mejorar en la calidad final
+dado que todos los bloques estarán entrenados sobre la totalidad de los datos.
+
+\papersection{Resultados y evaluación}
+
+Antes de presentar los resultados de los modelos finales, presentaremos los resultados intermedios
+que han sido decisivos a la hora de elegir entre opciones. Como comentábamos anteriormente,
+hicimos la prueba usando embeddings generados aleatoriamente y sin entrenar, con los embeddings
+importados del modelo SmolLM2, y usando un modelo autorregresivo del mismo tamaño que un bloque
+para entrenar los embeddings sin perder la ventaja de memoria. La prueba se hizo con
+\textasciitilde{}40k ejemplos del dataset, tanto para el entrenamiento de los embeddings como para
+los modelos baseline y diffusion.
+
+\begin{papertable}{lccc}
+  \textbf{Variante} & \textbf{Aleatorio} & \textbf{SmolLM2} & \textbf{Modelo pequeño} \\
+  \midrule
+  Baseline (CE) & 2,846 & 1,952 & 1,969 \\
+  Diffusion (loss\_sigma\_max) & 4,321 & 2,726 & 2,737 \\
+  Diffusion bloques 0/1/2 (CE) & 3.80/2.27/0.47 & 2.37/1.51/0.35 & 2.33/1.37/0.30 \\
+\end{papertable}
+
+Como se puede observar, utilizar embeddings entrenados dio un salto de calidad muy importante,
+reduciendo la cross-entropy muy significativamente tanto en el modelo autoregresivo como en el de
+difusión. La diferencia entre los embeddings preentrenados de SmolLM2 y los entrenados por el
+modelo autoregresivo pequeño es pequeña, así que decidimos utilizar el método del modelo pequeño
+para que la comparativa sea más justa, ya que SmolLM2 ha sido entrenado con muchos más recursos y
+por otras personas. Que la arquitectura coincida es algo que no tiene por qué darse en otros
+casos.
+
+Como las métricas de ambos modelos no son comparables, para poder comparar las mejoras utilizamos
+la perplejidad de GPT2-large y MAUVE. Las dos se calculan igual para ambos modelos: cada uno
+continúa los mismos 500 prompts del test (16 tokens de prompt y hasta 128 nuevos), y GPT-2 Large
+evalúa las continuaciones.
+
+La perplejidad generativa (Gen PPL) indica lo probable que le resulta a GPT-2 Large cada
+continuación dado su prompt. Solo se puntúan los tokens generados, y es más baja cuanto más fluido
+es el texto. Como el texto repetitivo puede tener perplejidad baja pero aún así ser de baja
+calidad, usamos MAUVE también. MAUVE compara la distribución de los textos generados con la de las
+continuaciones humanas reales de esos prompts, usando el último estado oculto de GPT2-large, que
+es un vector de dimensión 1280. Va de 0 a 1, y cuanto más se acerca a 1, más similar es al texto
+humano en calidad y variedad.
+
+\begin{papertable}{lcccc}
+  \textbf{Variante} & \multicolumn{2}{c}{\textbf{Gen PPL}} & \multicolumn{2}{c}{\textbf{MAUVE}} \\
+  \cmidrule(lr){2-3}\cmidrule(lr){4-5}
+   & \textbf{Aleatorio} & \textbf{Entrenado} & \textbf{Aleatorio} & \textbf{Entrenado} \\
+  \midrule
+  Baseline (T=0.7) & 14,9 & 10,0 & 0,86 & 0,94 \\
+  Baseline (T=0.85) & 68,5 & 17,5 & 0,26 & 0,89 \\
+  Diffusion & 32,6 & 15,1 & 0,27 & 0,79 \\
+  Humano (referencia) & \multicolumn{2}{c}{7,0} & \multicolumn{2}{c}{-} \\
+\end{papertable}
+
+\papersubsection{Modelos finales}
+
+El modelo baseline tardó aproximadamente lo mismo en entrenar que el modelo diffusion split (1/3
+de los ejemplos a cada bloque), incluyendo en su coste el entrenamiento de los embeddings
+(\textasciitilde{}32 minutos). Unas 4,5h. El entrenamiento con todos los ejemplos por cada bloque
+(full), el cual requiere el triple de pasos, tardó \textasciitilde{}12,5h.
+
+Sobre las gráficas de loss, poco hay que decir. El entrenamiento full frente a split mejoró ligeramente:
+
+\paperfigure{baseline-loss.png}
+
+\paperfigure{diffusion-loss.png}
+
+Los resultados que nos dieron los modelos finales fueron los siguientes:
+
+\begin{papertable}{lcc}
+  \textbf{Variante} & \textbf{Gen PPL (IC 95\%)} & \textbf{MAUVE} \\
+  \midrule
+  Baseline greedy & 4,35 & 0,924 \\
+  Baseline T=0,70 & 5,96 & 0,948 \\
+  Baseline T=0,85 & 8,35 & 0,959 \\
+  Baseline T=1,00 & 19,36 & 0,955 \\
+  Diffusion split & 5,79 & 0,954 \\
+  Diffusion full & 5,41 & 0,941 \\
+  Humano (referencia) & 7,54 & - \\
+\end{papertable}
+
+\Needspace{\dimexpr 0.47\linewidth + 5\baselineskip\relax}
+Utilizamos las mismas métricas para medir la calidad de las salidas en 3 puntos a lo largo del
+entrenamiento, cuando lleva {\fractionfont ⅓} de los datos, {\fractionfont ⅔} y al final. Los
+modelos de difusión puntúan consistentemente mejor en la perplejidad, mientras que el modelo
+autoregresivo es ligeramente mejor en MAUVE.
+
+\paperfigure{generation-metrics.png}
+
+Se puede observar que, para el mismo número de steps, dividir los datos en {\fractionfont ⅓} para
+cada bloque (split) da resultados mejores que pasar todos los datos por cada bloque (full), aunque
+luego el modelo full acabe superando al split.
+
+\papersection{Discusión}
+
+Los resultados obtenidos en el entrenamiento final fueron bastante buenos, sobre todo en el
+estrechamiento de calidad entre los modelos autoregresivo y de difusión, llegando a un nivel
+equivalente. Hay que tener en cuenta, que además del modelo en sí se está midiendo el método de
+decodificación, el cual hace que los resultados cambien por completo. En la interfaz gráfica que
+hemos creado se pueden comparar los distintos modelos, y la calidad es realmente muy similar.
+
+Los ahorros de memoria fueron inferiores a lo esperado, debido principalmente a que al ser un
+modelo muy pequeño, la mayoría del uso de VRAM provenía de elementos fijos y no dependientes de la
+cantidad de parámetros del modelo. Además, al utilizar 256 posiciones limpias y 256 posiciones con
+ruido en la atención, las ganancias fueron menores. La comparación se resume en que el baseline
+entrenado de forma autoregresiva convencional vió su pico de consumo de memoria de la GPU en 13.72
+GB y los modelos de diffusion entrenados por bloques de forma secuencial en 11.21 GB. El descenso
+es del 18.29\%, lo que permite deducir que este paradigma de entrenamiento sí que implica una
+reducción innegable de recursos de memoria. Sin embargo, como ya se ha mencionado anteriormente,
+al tratarse de un modelo de 135M de parametros, con un peso de 528MB, los beneficios del
+offloading de dos tercios del modelo son mínimos en comparación con el espacio que ocupan las
+activaciones intermedias y otros tensores necesarios para la backpropagation.
+
+\papersection{Future work}
+
+Una de las líneas más obvias de trabajo futuro es mejorar la calidad del modelo de difusión. Hay
+muchas variables que se pueden ajustar, y no hay tanta información ni estándares tan sencillos
+como con los modelos autoregresivos. Por ejemplo, se podrían probar distintos intervalos de ruido
+para cada bloque, diferente cantidad de bloques, durante la generación se podría probar a reducir
+\(\sigma\) de forma logarítmica en vez de lineal, etc. La calidad del modelo final ha cambiado
+radicalmente con algunos ajustes pequeños, por lo que es muy sensible a los hiperparámetros, sobre
+todo a los intervalos de ruido.
+
+Además, es complicado diferenciar qué parte de la mejora se debe al entrenamiento y qué parte al
+decoding, por lo que se podrían hacer varias pruebas para aclarar este aspecto.
+
+\papersection{Limitaciones}
+
+El método de diffusion blocks, aunque interesante teóricamente, presenta una cantidad muy
+considerable de desventajas que probablemente hagan que nunca llegue a ser una alternativa
+interesante al método autoregresivo.
+
+En primer lugar, cualquier elemento que se comparta entre bloques, como pueden ser los embeddings
+o las tablas de n-gramas, no pueden ser entrenadas directamente, sino que tienen que entrenarse
+con un paso previo. Para mantener la ventaja de memoria, esto requiere hacer un entrenamiento a
+parte con una versión reducida del modelo, que puede no capturar igual de bien la información que
+ha de guardarse en éstos. Además, supone un aumento sustancial del cómputo necesario para entrenar
+el modelo en su totalidad. Quizá esto pueda resolverse parcialmente, pero nosotros no hemos
+encontrado una buena solución.
+
+En segundo lugar, la velocidad de decodificación disminuye notablemente en el modelo de difusión.
+Concretamente, es unas 8-10x más lento. Naturalmente, parte de esta desventaja se podrá reducir
+con optimizaciones en caso de que se vea como una alternativa interesante, pero a priori no parece
+muy prometedor, ya que actualmente los costes de inferencia son mayores que los de entrenamiento.
+Además, ya se ha gastado mucho en motores de inferencia para modelos autoregresivos.
+
+En tercer lugar, el método requiere transformar cualquier arquitectura a difusión, lo cual en
+ciertos casos acaba cambiándola tanto que decir que es el mismo modelo sería mentir. Aunque una de
+las promesas de este método es que los laboratorios con pocos recursos entrenen modelos grandes y
+hagan sus experimentos, nada asegura que la modificación de la arquitectura haga equivalentes los
+resultados entre el modelo de difusión y el autoregresivo. Quizá tenga más futuro en modelos que
+son de difusión por defecto.
+
+\end{document}
