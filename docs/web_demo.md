@@ -17,7 +17,7 @@ The server keeps one model loaded at a time and generates each continuation in o
 
 **Project results** shows matched story examples from the checked-in D/E reports on a fresh checkout. A saved metric appears beneath a live result when the checkpoint hashes match. [Evaluation notes](../reports/model_comparison/README.md)
 
-Configuration is in `configs/web_demo.yaml`, with shared inference settings in `configs/app/demo.yaml`. The app uses CUDA when available and otherwise uses CPU. For explicit CPU use or a different local port:
+Configuration is in `configs/app/web_demo.yaml`, with shared inference settings in `configs/app/demo.yaml`. The app uses CUDA when available and otherwise uses CPU. For explicit CPU use or a different local port:
 
 ```bash
 python -m src.app.serve --device cpu --port 8001

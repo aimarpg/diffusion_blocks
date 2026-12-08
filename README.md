@@ -7,6 +7,7 @@ Adaptación experimental de **Shing, Koyama y Akiba, DiffusionBlocks: Block-wise
 - [Configuración oficial SmolLM2-135M](https://huggingface.co/HuggingFaceTB/SmolLM2-135M/blob/main/config.json)
 - [W&B](https://wandb.ai/trabajo-integrado/diffusion-blocks)
 - Autoría: Aimar Pagonabarraga Gallastegui, Jaime Etxebarria Ugarte.
+- Guía del código y del flujo de trabajo: [docs/guia_del_repo.md](docs/guia_del_repo.md).
 
 ## Instalación
 
@@ -32,16 +33,16 @@ python run.py --smoke
 python run.py --config configs/overfit.yaml
 
 # C: preparar TinyStories y tokenizer, una sola vez y fuera del entrenamiento
-python scripts/prepare_pilot.py --config configs/datos/prepare_pilot.yaml
+python scripts/prepare_data.py --config configs/datos/prepare_c_256.yaml
 
 # C: dos procesos separados, en CUDA/T4
 python run.py --config configs/c/pilot_baseline.yaml
 python run.py --config configs/c/pilot_diffusion.yaml
 
 # D: aprendizaje y generalización en TinyStories (CUDA, ~10 min por test en RTX 2070)
-python scripts/prepare_pilot.py --config configs/datos/prepare_learn.yaml
+python scripts/prepare_data.py --config configs/datos/prepare_d_50k.yaml
 python run.py --config configs/d/learn_baseline.yaml
-python run.py --config configs/d/learn_diffusion_noise_shifted.yaml  # ruido tuneado
+python run.py --config configs/d/learn_diffusion_adjusted.yaml  # ruido tuneado
 
 # Comparar recursos de las ejecuciones C
 python scripts/compare_pilot.py \
@@ -76,22 +77,23 @@ La aplicación web compara los checkpoints entrenados en el proyecto. El fine-tu
 configs/smoke.yaml, overfit.yaml   Pruebas A y B (CPU)
 configs/c/                Piloto C de recursos (T4)
 configs/d/                Prueba D (50k historias) y codebook del AR pequeño / SmolLM2
-configs/e/                Experimento E (30 capas): variantes, suites y smokes de tests
-configs/datos/            Preparación de los caches tokenizados de C, D y E
-configs/evaluacion/       Evaluación de E/D y benchmark de generación
+configs/e/                Experimento E (30 capas, 200k historias): variantes, suites y smokes de tests
+configs/f/                Experimento F (TinyStories completo): baseline, difusión por fases y codebook
+configs/datos/            Preparación de los caches tokenizados de C, D, E y F
+configs/evaluacion/       Evaluación de D/E y benchmark de generación de D y F
 configs/app/              Demo, publicación de modelos y manifiesto de hashes
 src/data/text.py          Tokenización offline y cache de TinyStories
 src/models/language.py    Transformer, máscaras, denoisers y sampler
 src/models/codebook.py    Carga de codebooks externos congelados
 src/models/factory.py     Selección de arquitectura
 src/training/probes.py    Pruebas A-D: entrenamiento, evaluación fija y perfilado
-src/training/full.py      Experimento E: acumulación, checkpoints reanudables, bloques por fases
-src/app/                  Demo de terminal (solo carga checkpoints)
+src/training/full.py      Experimentos E y F: acumulación, checkpoints reanudables, bloques por fases
+src/app/                  Demo de terminal y comparador web (solo cargan checkpoints)
 src/utils/                Semillas y seguimiento W&B
 scripts/                  Preparar datos, entrenar, evaluar, benchmark, codebooks y modelos publicados
 tests/                    Contratos de causalidad, aislamiento y reproducibilidad
 docs/                     Diseño y guías de ejecución
-run.py                    Entrada única (A-E); demo.py: demo de generación
+run.py                    Entrada única (A-F); demo.py: demo de generación
 ```
 
 Uso de IA documentado en [AI_USAGE.md](AI_USAGE.md).
@@ -102,7 +104,7 @@ La guía de [entrenamiento completo](docs/full_training.md) documenta preparaci�
 calibración GPU, entrenamiento reanudable, presupuestos y comparación de calidad.
 
 ```bash
-python scripts/prepare_pilot.py --config configs/datos/prepare_full.yaml
+python scripts/prepare_data.py --config configs/datos/prepare_e_200k.yaml
 python scripts/train_full.py --phase calibrate
 python scripts/train_full.py --phase train
 python scripts/evaluate_full.py --quick
@@ -122,6 +124,24 @@ python scripts/evaluate_full.py --budget dataset --quick
 
 `budgets.dataset.epochs` configura las pasadas completas (por defecto una).
 El preset `extended` sigue limitado a una hora por variante y no garantiza una época.
+
+## Experimento F: TinyStories completo
+
+Una época sobre las 1.799.248 historias únicas de train. El baseline entrena sus
+embeddings; la difusión entrena los bloques por fases con un codebook propio,
+aprendido antes por un AR de cuatro capas sobre un tercio de las historias.
+Detalles en la [guía de entrenamiento](docs/full_training.md#entrenar-los-bloques-de-difusión-por-fases).
+
+```bash
+python scripts/prepare_data.py --config configs/datos/prepare_f_all.yaml
+python run.py --config configs/f/baseline_trainable_embeddings.yaml
+python scripts/train_codebook.py --config configs/f/codebook_small_ar.yaml --resume
+python scripts/train_full.py --config configs/f/suite_sequential.yaml --phase train --budget dataset --resume
+python scripts/benchmark_generation.py --config configs/evaluacion/benchmark_generation_f.yaml
+```
+
+Resultados en [reports/full_dataset_training_comparison.html](reports/full_dataset_training_comparison.html)
+y [reports/generation_benchmark_e/](reports/generation_benchmark_e/summary.md).
 
 ## Demo de generación en terminal
 

@@ -8,8 +8,8 @@ independientes de 10 capas. Sus adaptadores añaden parámetros: el baseline tie
 aleatoria compartida entre embeddings y salida permanece congelada en todas las
 variantes. No se importan pesos preentrenados de SmolLM2.
 
-Las tres configuraciones son `configs/e/full_baseline.yaml`,
-`configs/e/full_diffusion_original.yaml` y `configs/e/full_diffusion_adjusted.yaml`.
+Las tres configuraciones son `configs/e/baseline.yaml`,
+`configs/e/diffusion_original.yaml` y `configs/e/diffusion_adjusted.yaml`.
 Se conservan las configuraciones de ruido de difusión de D. El ruido original es
 una ablación: anteriormente, dos bloques tenían pérdida cero sin aprender. E registra
 este comportamiento como `inactive_blocks`; no aborta el experimento por este
@@ -44,7 +44,7 @@ realizada en este entorno tiene artefactos; utiliza `--resume` para volver a esa
 ## 2. Preparar los datos compartidos una sola vez
 
 ```bash
-python scripts/prepare_pilot.py --config configs/datos/prepare_full.yaml
+python scripts/prepare_data.py --config configs/datos/prepare_e_200k.yaml
 ```
 
 La preparación descarga y tokeniza 200.000 historias únicas del conjunto oficial de
@@ -120,7 +120,7 @@ compara el tiempo total con un criterio de 4.500 segundos. **Este preset supera 
 presupuesto de 20 minutos del curso** y utiliza directorios de salida separados
 `*_extended`. Inicia un experimento independiente desde cero; no continúa
 automáticamente los pesos de la ejecución con presupuesto del curso. Los presupuestos
-y las semillas están en `configs/e/full_experiment.yaml`.
+y las semillas están en `configs/e/suite.yaml`.
 
 Antes de la ejecución principal, utiliza el rendimiento medido en la calibración para
 elegir un `max_steps` adecuado en la configuración de cada modelo. El valor predeterminado
@@ -185,8 +185,8 @@ cambios en el horizonte del programa de la tasa de aprendizaje.
 También se puede utilizar una configuración independiente con el punto de entrada habitual:
 
 ```bash
-python run.py --config configs/e/full_baseline.yaml
-python run.py --config configs/e/full_baseline.yaml --resume runs/full_baseline/last.pt
+python run.py --config configs/e/baseline.yaml
+python run.py --config configs/e/baseline.yaml --resume runs/full_baseline/last.pt
 ```
 
 Las salidas independientes difieren de las de la suite (`runs/full_baseline` frente a
@@ -329,7 +329,7 @@ tercio de sus lotes. Esto iguala la exposición al dataset por modelo, no supone
 pasada completa por bloque. Las actualizaciones del optimizador omitidas en FP16
 siguen registrándose por separado de la cobertura de datos.
 
-`configs/e/full_experiment.yaml` establece `budgets.dataset.epochs: 1`. Aumenta ese valor
+`configs/e/suite.yaml` establece `budgets.dataset.epochs: 1`. Aumenta ese valor
 **antes de empezar** para realizar más pasadas; cambiarlo al reanudar se rechaza porque
 modifica el horizonte de la tasa de aprendizaje. Añade `--all-seeds` para las tres
 semillas de entrenamiento configuradas. Las salidas utilizan el sufijo `_dataset`,
@@ -384,7 +384,7 @@ antes de iniciar el entrenamiento completo. La prueba de rendimiento no cambia e
 
 El evaluador completo activaba inicialmente autocast FP16 para generar. El sampler de
 la prueba D funcionaba en FP32, por lo que esto introducía una diferencia innecesaria
-en la evaluación. `configs/evaluacion/evaluate_full.yaml` utiliza ahora `precision: fp32` y la raíz
+en la evaluación. `configs/evaluacion/evaluate_e.yaml` utiliza ahora `precision: fp32` y la raíz
 de salida independiente `runs/full_evaluation_fp32`. La precisión del entrenamiento y
 los checkpoints no cambian; la evaluación de pérdida en datos reservados ya utilizaba
 FP32. La configuración FP16 anterior se conserva en el historial de Git y los
@@ -412,7 +412,7 @@ efectos ni una comparación con los checkpoints de D.
 ## Reevaluar los checkpoints subidos de la prueba D sobre el test reservado de E
 
 ```bash
-python scripts/evaluate_full.py --config configs/evaluacion/evaluate_probe_d.yaml --quick
+python scripts/evaluate_full.py --config configs/evaluacion/evaluate_d.yaml --quick
 ```
 
 Esta configuración lee los tres checkpoints originales de 12 capas de `runs/Archive/`
@@ -467,11 +467,11 @@ se usa el modo intercalado para poder reanudar checkpoints anteriores.
 | `sequential` | `full` | Cada bloque recorre la época completa en el mismo orden | Una época por bloque |
 
 ```bash
-python scripts/train_full.py --config configs/e/full_sequential.yaml --phase verify
+python scripts/train_full.py --config configs/f/suite_sequential.yaml --phase verify
 ```
 
 Para el entrenamiento completo, prepara primero `data/tinystories_all_tokens` con
-`python scripts/prepare_pilot.py --config configs/prepare_tinystories_all.yaml` si falta
+`python scripts/prepare_data.py --config configs/datos/prepare_f_all.yaml` si falta
 la caché. La primera etapa entrena un baseline de cuatro capas durante una época sobre
 las primeras 599.749 historias únicas de train, un tercio redondeado hacia abajo de las
 1.799.248 historias de la caché. Exporta el embedding desde `last.pt` al terminar la
@@ -479,8 +479,8 @@ las primeras 599.749 historias únicas de train, un tercio redondeado hacia abaj
 normalización por filas. La suite ejecuta `split` y después `full`.
 
 ```bash
-python scripts/train_codebook.py --config configs/e/codebook_small_ar_tinystories_third.yaml --resume && \
-python scripts/train_full.py --config configs/e/full_sequential.yaml --phase train --budget dataset --resume
+python scripts/train_codebook.py --config configs/f/codebook_small_ar.yaml --resume && \
+python scripts/train_full.py --config configs/f/suite_sequential.yaml --phase train --budget dataset --resume
 ```
 
 El preset `verify` usa la fixture local y se puede ejecutar antes de tener el codebook.

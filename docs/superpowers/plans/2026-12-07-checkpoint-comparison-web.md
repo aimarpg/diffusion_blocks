@@ -28,12 +28,12 @@ Gradio Blocks is an alternative if the priority changes to a quick Python-only d
 | `src/app/static/index.html` | Shared prompt, checkpoint panels and project results view. |
 | `src/app/static/styles.css` | Comparison grid, narrow-screen tabs, accessible controls and result states. |
 | `src/app/static/compare.js` | Panel selection, a snapshot of the submitted prompt and settings, sequential requests and result rendering. |
-| `configs/web_demo.yaml` | Reference `configs/app/demo.yaml` for the six D/E models and inference defaults. Add web settings and the optional full TinyStories baseline with its checkpoint and tokenizer paths. |
+| `configs/app/web_demo.yaml` | Reference `configs/app/demo.yaml` for the six D/E models and inference defaults. Add web settings and the optional full TinyStories baseline with its checkpoint and tokenizer paths. |
 | `requirements-web.txt` | Pin the web server and API test dependencies separately from the training dependencies. |
 | `tests/test_web_demo.py` | Cover the HTTP contract, instance reuse, failure recovery and parity with fixture checkpoint inference. |
 | `docs/web_demo.md` and `README.md` | Document launch, asset restoration and the meaning of the displayed metrics. |
 
-Run the app from the repository root with `python -m src.app.serve --config configs/web_demo.yaml`. Default to loopback and use the existing automatic CPU/CUDA selection, with a device override for verification. Keep paths relative and all app code independent of `src/training/`. Use `src/utils/seed.py` through the existing generator. Keep inference defaults and web limits in YAML. Checkpoint binaries remain in `runs/` and tokenizers in `data/`.
+Run the app from the repository root with `python -m src.app.serve --config configs/app/web_demo.yaml`. Default to loopback and use the existing automatic CPU/CUDA selection, with a device override for verification. Keep paths relative and all app code independent of `src/training/`. Use `src/utils/seed.py` through the existing generator. Keep inference defaults and web limits in YAML. Checkpoint binaries remain in `runs/` and tokenizers in `data/`.
 
 ## API and inference flow
 

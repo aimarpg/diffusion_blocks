@@ -89,9 +89,9 @@ Pasa si cada pérdida de entrenamiento por bloque desciende al menos un 2 %, ade
 B solo demuestra memorización y C solo mide recursos en 42 pasos. D comprueba si el modelo **aprende a generalizar** con datos reales:
 
 ```bash
-python scripts/prepare_pilot.py --config configs/datos/prepare_learn.yaml   # ~35 s, 50 000 + 500 historias
+python scripts/prepare_data.py --config configs/datos/prepare_d_50k.yaml   # ~35 s, 50 000 + 500 historias
 python run.py --config configs/d/learn_baseline.yaml
-python run.py --config configs/d/learn_diffusion_noise_shifted.yaml
+python run.py --config configs/d/learn_diffusion_adjusted.yaml
 ```
 
 Anchura SmolLM2 (576, 9 cabezas, 3 KV, MLP 1536, vocabulario 49152) para conservar el codebook y la geometría de ruido de C, pero 12 capas (tres bloques de cuatro). Secuencias de 256, batch 16, 3000 pasos (1000 por bloque), FP16, LR constante. Los 50 000 relatos dan ~11M tokens y 60 900 ventanas: los 3000 pasos no completan una época, así que nada se repite. Validación cada 300 pasos sobre 16 batches de historias distintas.
@@ -102,7 +102,7 @@ Pasa si la pérdida de **validación** de cada bloque baja al menos un 5 %, adem
 
 Con dimensión 576 y codebook aleatorio, un modelo **sin entrenar** recupera el token con 98 % de acierto para `sigma <= 0.15`: el camino identidad inicial (gates adaLN-Zero a cero y skip EDM) basta. Los intervalos de C (`[1, 0.083]`, `[0.083, 0.03]`, `[0.03, 0.002]`) se ajustaron con la dimensión 48 de A/B, donde el mismo `sigma` oculta mucho más. Resultado: los bloques 1 y 2 tienen pérdida exactamente 0 desde el paso 0, gradiente nulo, y la prueba falla. El ~89 % de las muestras del bloque 0 cae en `sigma < 0.4`, donde casi tampoco hay tarea.
 
-`learn_diffusion_noise_shifted.yaml` reubica la log-normal sobre la zona de transición (`min 0.1`, `max 5`, `log_mean -0.92`, `log_std 0.8`; fronteras `[5, 0.58, 0.30, 0.1]`). Es una propuesta para el experimento principal, no una decisión tomada.
+`learn_diffusion_adjusted.yaml` reubica la log-normal sobre la zona de transición (`min 0.1`, `max 5`, `log_mean -0.92`, `log_std 0.8`; fronteras `[5, 0.58, 0.30, 0.1]`). Es una propuesta para el experimento principal, no una decisión tomada.
 
 ### Resultados (RTX 2070, PyTorch 2.5.1, 25-10-2026)
 
@@ -126,7 +126,7 @@ En Colab seleccionar T4 y ejecutar en la raíz de un checkout del repositorio:
 
 ```bash
 pip install -r requirements.txt
-python scripts/prepare_pilot.py --config configs/datos/prepare_pilot.yaml
+python scripts/prepare_data.py --config configs/datos/prepare_c_256.yaml
 python run.py --config configs/c/pilot_baseline.yaml
 python run.py --config configs/c/pilot_diffusion.yaml
 python scripts/compare_pilot.py \
@@ -138,11 +138,11 @@ Los dos entrenamientos se ejecutan en **procesos separados** para liberar GPU y 
 
 ### Preparación de TinyStories
 
-`prepare_pilot.py` resuelve las revisiones de dataset y tokenizer a SHAs de Hugging Face, descarga por streaming 256 historias de train y 32 de validation, y elimina textos duplicados entre ambos. Guarda IDs por historia, tokenizer local y `manifest.json` con revisiones y SHA-256 de cada archivo de IDs y de los archivos del tokenizer. No usa el test para elegir configuraciones. No cambia `src/data/splits.py` ni crea nuevos splits del dataset.
+`prepare_data.py` resuelve las revisiones de dataset y tokenizer a SHAs de Hugging Face, descarga por streaming 256 historias de train y 32 de validation, y elimina textos duplicados entre ambos. Guarda IDs por historia, tokenizer local y `manifest.json` con revisiones y SHA-256 de cada archivo de IDs y de los archivos del tokenizer. No usa el test para elegir configuraciones. No cambia `src/data/splits.py` ni crea nuevos splits del dataset.
 
 La selección es el primer subconjunto único en orden del split: apropiada para perfilado, no necesariamente representativa de calidad. Los fragmentos nunca mezclan historias. El entrenamiento comprueba los hashes del cache y no descarga datos ni tokenizer.
 
-La primera preparación usa `main`; para reconstruir exactamente el mismo conjunto, copiar los SHAs del manifiesto a `dataset_revision` y `tokenizer_revision` de `configs/datos/prepare_pilot.yaml`. Si el manifiesto ya existe, la preparación rechaza sobrescribirlo. Escoger otro `output` en config para otra selección. La preparación inicial y descargas se cronometran por separado del entrenamiento; quedan fuera de la regla 5/20 del pipeline con datos preparados.
+La primera preparación usa `main`; para reconstruir exactamente el mismo conjunto, copiar los SHAs del manifiesto a `dataset_revision` y `tokenizer_revision` de `configs/datos/prepare_c_256.yaml`. Si el manifiesto ya existe, la preparación rechaza sobrescribirlo. Escoger otro `output` en config para otra selección. La preparación inicial y descargas se cronometran por separado del entrenamiento; quedan fuera de la regla 5/20 del pipeline con datos preparados.
 
 ### Qué mide
 
