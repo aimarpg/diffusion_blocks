@@ -1,5 +1,5 @@
 experimento:
-  nombre: full_smoke
+  nombre: smoke
   prueba: E
   seed: 42
 modelo:
@@ -56,7 +56,6 @@ entrenamiento:
   min_lr_ratio: 0.1
   profile_warmup_steps: 12
   initial_loss_scale: 1024
-  epochs: 1
 evaluacion:
   seed: 123
   max_batches: 2
@@ -70,7 +69,7 @@ presupuesto:
   total_seconds: 300
   reserve_fraction: 0.2
 salida:
-  directory: runs/full_smoke
+  directory: runs/smoke
 wandb:
   proyecto: diffusion-blocks
   entidad: trabajo-integrado

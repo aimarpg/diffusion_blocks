@@ -1,2 +1,0 @@
-train_config: configs/e/learn_embeddings_small_tinystories_third.yaml
-output: data/codebooks/small_ar_tinystories_third.pt

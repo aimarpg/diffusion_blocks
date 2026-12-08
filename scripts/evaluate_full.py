@@ -195,7 +195,7 @@ def run_evaluation(settings: dict, resume: bool = False) -> None:
 def main() -> None:
     """Lee todos los hiperparámetros de evaluación desde configs/."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--config', type=Path, default=Path('configs/evaluacion/evaluate_full.yaml'))
+    parser.add_argument('--config', type=Path, default=Path('configs/evaluacion/evaluate_e.yaml'))
     parser.add_argument('--budget', choices=['course', 'extended', 'dataset'])
     parser.add_argument('--all-seeds', action='store_true')
     parser.add_argument('--quick', action='store_true')

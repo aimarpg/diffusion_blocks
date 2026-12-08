@@ -1,11 +1,11 @@
 device: cuda
 precision: fp32
 cpu_threads: 1
-output: runs/probe_d_evaluation_fp32
+output: runs/full_evaluation_fp32
 checkpoints:
-- runs/Archive/prueba_d_baseline/checkpoint.pt
-- runs/Archive/prueba_d_diffusion_noise_c/checkpoint.pt
-- runs/Archive/prueba_d_diffusion_noise_shifted/checkpoint.pt
+- runs/full_baseline_seed42/best.pt
+- runs/full_diffusion_original_seed42/best.pt
+- runs/full_diffusion_adjusted_seed42/best.pt
 data_path: data/full_tokens
 test_stories: 2000
 max_batches: 0
@@ -20,11 +20,10 @@ seeds:
 steps_per_block: 8
 clamp: true
 evaluation_seed: 123
-experiment_config: configs/e/full_experiment.yaml
+experiment_config: configs/e/suite.yaml
 quick:
   prompt_count: 10
   max_new_tokens: 48
   max_batches: 16
   seeds:
   - 456
-external_test_cache: true
