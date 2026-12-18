@@ -1,0 +1,28 @@
+{
+  "latex-workshop.latex.autoBuild.run": "onSave",
+  "latex-workshop.latex.outDir": "%DIR%",
+  "latex-workshop.latex.recipe.default": "Tectonic",
+  "latex-workshop.latex.recipes": [
+    {
+      "name": "Tectonic",
+      "tools": ["tectonic-workspace"]
+    }
+  ],
+  "latex-workshop.latex.tools": [
+    {
+      "name": "tectonic-workspace",
+      "command": "bash",
+      "cwd": "%DIR%",
+      "args": [
+        "-c",
+        "workspace=$1; shift; tool=\"$workspace/runs/latex-workshop/tectonic\"; if [ -x \"$tool\" ]; then XDG_CACHE_HOME=\"$workspace/runs/latex-workshop/cache\" exec \"$tool\" \"$@\"; fi; exec tectonic \"$@\"",
+        "tectonic",
+        "%WORKSPACE_FOLDER%",
+        "--outdir",
+        "%OUTDIR%",
+        "%DOC_EXT%"
+      ]
+    }
+  ],
+  "latex-workshop.view.pdf.viewer": "tab"
+}
